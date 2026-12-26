@@ -2,7 +2,9 @@
 
 A phone app for people starting at the gym: what to prepare, what to buy, what to do on day one, and a plan that adapts to the person.
 
-Plain HTML, CSS and JavaScript. No build step, no accounts, no tracking. Works offline once installed.
+You learn each exercise from a 3D trainer you can turn, slow down and pause, drag the pin on the weight stack, pack a 3D gym bag, and walk through the gym before day one. Every workout puts plates on your barbell.
+
+Made with Flutter for the web. No accounts, no tracking. Works offline once installed.
 
 ## Use it on your phone
 Open **https://jayabalanvinothkumar.github.io/GymStarter/**
@@ -13,20 +15,27 @@ Open **https://jayabalanvinothkumar.github.io/GymStarter/**
 Install first, then make your plan in the installed app. On iPhone the home screen app does not share data with Safari. If you already made a plan in the browser, move it with Me > Backup.
 
 ## Release
-GitHub Pages serves the root of `main`. On every release, raise `V` in `sw.js`, or phones keep the old files. Phones download a release the next time the app opens and show it the time after that.
+GitHub Pages serves the root of `main`, so the built app is in the root and its source is in `app/`. To release:
 
-## Files
+1. Change the source in `app/`.
+2. Run `app/tool/release.sh` with Flutter 3.50 or later on the PATH. It runs the tests, builds, and replaces the built files in the root.
+3. Commit everything and push to `main`.
+
+Do not edit the built files by hand. Phones download a release the next time the app opens and show it the time after that.
+
+## Files in `app/`
 | File | What it does |
 |---|---|
-| `js/data.js` | Exercises, shopping list, day-one guide, German phrases, meals |
-| `js/coach.js` | Plan, next weights, safety limits, food targets, guide messages |
-| `js/figures.js` | The moving figures |
-| `js/store.js` | Saving, backup, restore |
-| `js/pwa.js` | Installing on the phone, registering offline support |
-| `sw.js` | Offline copy of the app |
-| `manifest.webmanifest` | Name, icons and colours of the installed app |
-| `js/app.js` | Screens and taps |
-| `tests/` | Run with `node --test tests/*.test.js` |
+| `lib/data.dart` | Exercises, shopping list, day-one guide, German phrases, meals |
+| `lib/coach.dart` | Plan, next weights, safety limits, food targets, guide messages |
+| `lib/store.dart`, `lib/state.dart` | Saving, backup, restore, the workout in progress |
+| `lib/three/` | The 3D scenes: trainer and machines, barbell, bag, gym |
+| `lib/screens/` | The pages |
+| `web/bridge.js` | Installing, sound, keeping the screen on, files |
+| `web/sw.js` | Offline copy of the app |
+| `assets/moves/` | Small pictures of each exercise, taken from the 3D scenes |
+| `tool/preview.dart` | Shows one 3D scene on its own |
+| `test/` | Run with `flutter test` |
 
 ## Data
 On GitHub Pages, everything stays in the phone's browser storage. Move data between addresses with Me > Backup.
@@ -37,4 +46,4 @@ On GitHub Pages, everything stays in the phone's browser storage. Move data betw
 - Anyone who reports a health point gets easy cardio only until they confirm a doctor cleared them.
 - First weights are a cautious guess, not a measurement.
 
-Font: Barlow, SIL Open Font License 1.1.
+Font: Archivo, SIL Open Font License 1.1.

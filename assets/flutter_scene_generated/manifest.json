@@ -1,0 +1,22 @@
+{
+  "schema": 3,
+  "package": "first_rep",
+  "entries": [
+    {
+      "family": "shaderBundle",
+      "id": "variants",
+      "owner": "scene3d",
+      "file": "opengl_es/shaderbundle.variants.a2b04e23.shaderbundle",
+      "stamp": "c2c65028f6c76341",
+      "target": "openglEs"
+    },
+    {
+      "family": "shaderVariants",
+      "id": "variants",
+      "owner": "scene3d",
+      "file": "opengl_es/shadervariants.variants.c462327b.json",
+      "stamp": "c2c65028f6c76341",
+      "target": "openglEs"
+    }
+  ]
+}

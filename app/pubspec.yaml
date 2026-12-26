@@ -1,0 +1,60 @@
+name: first_rep
+description: "What to pack, buy and do when you start at the gym."
+publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+
+version: 3.0.0+3
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  material_ui: ^1.1.0
+
+  flutter_scene: ^0.25.1
+  web: ^1.1.2
+  vector_math: ^2.4.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  flutter_lints: ^6.0.0
+
+
+flutter:
+
+  fonts:
+    - family: Archivo
+      fonts:
+        - asset: assets/fonts/Archivo-Regular.ttf
+        - asset: assets/fonts/Archivo-SemiBold.ttf
+          weight: 600
+    - family: Archivo Wide
+      fonts:
+        - asset: assets/fonts/Archivo-Wide.ttf
+  assets:
+    - assets/moves/
+    - flutter_scene_generated/
+    - path: flutter_scene_generated/metal_ios/
+      platforms:
+        - ios
+    - path: flutter_scene_generated/metal_desktop/
+      platforms:
+        - macos
+    - path: flutter_scene_generated/opengl_es_vulkan/
+      platforms:
+        - android
+        - linux
+        - windows
+    - path: flutter_scene_generated/opengl_es/
+      platforms:
+        - web
+  uses-material-design: true
+
+
+
+

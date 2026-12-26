@@ -1,0 +1,178 @@
+/// Shows a 3D scene in the page: waits for the engine, turns with a sideways drag, and has a plain fallback.
+library;
+
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+import 'kit.dart';
+
+/// Where the camera looks and from where. [yaw] 0 looks along the lateral axis, positive goes to the front.
+class Shot {
+  const Shot(this.x, this.y, this.z, {required this.dist, this.yaw = 0, this.lift = .16});
+  final double x, y, z, dist, yaw, lift;
+
+  Shot mix(Shot b, double t) => Shot(
+    lerp(x, b.x, t), lerp(y, b.y, t), lerp(z, b.z, t), //
+    dist: lerp(dist, b.dist, t), yaw: lerp(yaw, b.yaw, t), lift: lerp(lift, b.lift, t),
+  );
+  Shot turned(double by) => Shot(x, y, z, dist: dist, yaw: yaw + by, lift: lift);
+
+  PerspectiveCamera camera(double aspect) {
+    // Shots are framed for a view as wide as it is high. Narrow views step back.
+    final d = dist * (aspect < 1 ? 1 / aspect : 1), c = math.cos(lift);
+    return PerspectiveCamera(
+      fovRadiansY: .55,
+      position: v3(x + math.sin(yaw) * c * d, y + math.sin(lift) * d, z + math.cos(yaw) * c * d),
+      target: v3(x, y, z),
+    );
+  }
+}
+
+/// A scene with its own clock. The page keeps one and calls into it.
+abstract class Show {
+  final Scene scene = studio();
+  final Mats mats = Mats();
+
+  /// True when the phone asks for less movement.
+  bool still = false;
+
+  /// Builds the nodes, after the engine is ready.
+  void build();
+
+  /// Moves things on. [time] is seconds since the start, [dt] since the last frame.
+  void tick(double time, double dt);
+
+  /// The camera for this frame.
+  Shot get shot;
+
+  void drag(double dx, double dy) {}
+  void release(double vx) {}
+}
+
+class ShowView extends StatefulWidget {
+  const ShowView(this.create, {super.key, required this.label, this.vertical = false, this.onReady});
+
+  /// Makes the show once the engine is up.
+  final Show Function() create;
+  final String label;
+
+  /// Also takes up and down drags. Otherwise those scroll the page.
+  final bool vertical;
+  final void Function(Show s)? onReady;
+
+  @override
+  State<ShowView> createState() => _ShowViewState();
+}
+
+class _ShowViewState extends State<ShowView> {
+  static bool _engine = false;
+  Show? _show;
+  double _time = 0;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _engine ? _start() : unawaited(_boot());
+  }
+
+  Future<void> _boot() async {
+    try {
+      await Scene.initializeStaticResources();
+      _engine = true;
+      if (mounted) setState(_start);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  void _start() {
+    try {
+      _show = widget.create()..build();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onReady?.call(_show!);
+      });
+    } catch (_) {
+      _failed = true; // no 3D on this device, the rest of the app still works
+    }
+  }
+
+  @override
+  void dispose() {
+    _show?.scene.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _show;
+    Widget child;
+    if (_failed) {
+      child = const Center(child: Text('3D is not available in this browser.'));
+    } else if (s == null) {
+      child = const SizedBox.expand();
+    } else {
+      s.still = MediaQuery.disableAnimationsOf(context);
+      child = LayoutBuilder(
+        builder: (context, box) => TweenAnimationBuilder(
+          tween: Tween(begin: 0.0, end: 1.0),
+          duration: const Duration(milliseconds: 350),
+          builder: (_, v, view) => Opacity(opacity: v, child: view),
+          child: SceneView(
+            s.scene,
+            pixelRatio: math.min(MediaQuery.devicePixelRatioOf(context), 2),
+            cameraBuilder: (_) => s.shot.camera(box.maxWidth / box.maxHeight),
+            onTick: (_, dt) {
+              final d = math.min(dt, .1);
+              _time += d;
+              s.tick(_time, d);
+            },
+          ),
+        ),
+      );
+    }
+    return Semantics(
+      image: true,
+      label: widget.label,
+      child: ExcludeSemantics(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragUpdate: widget.vertical ? null : (d) => s?.drag(d.delta.dx, 0),
+          onHorizontalDragEnd: widget.vertical ? null : (d) => s?.release(d.velocity.pixelsPerSecond.dx),
+          onPanUpdate: widget.vertical ? (d) => s?.drag(d.delta.dx, d.delta.dy) : null,
+          onPanEnd: widget.vertical ? (d) => s?.release(d.velocity.pixelsPerSecond.dx) : null,
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Turning with a finger: follows it, keeps some speed, then slows down.
+class Turn {
+  double angle = 0, speed = 0;
+  bool held = false;
+  void drag(double dx) {
+    held = true;
+    angle -= dx * .011;
+    speed = 0;
+  }
+
+  void release(double vx) {
+    held = false;
+    speed = (-vx * .011).clamp(-14.0, 14.0);
+  }
+
+  /// With [home], it swings back to where it started.
+  void tick(double dt, {bool home = false}) {
+    if (held) return;
+    angle += speed * dt;
+    speed = damp(speed, 0, 2.2, dt);
+    if (home && speed.abs() < 1.2) {
+      final rest = (angle / (2 * math.pi)).round() * 2 * math.pi;
+      angle = damp(angle, rest, 2.4, dt);
+    }
+  }
+}
