@@ -13,6 +13,7 @@ import '../three/gym.dart';
 import '../three/stage.dart';
 import '../three/view.dart';
 import '../words.dart';
+import 'body.dart';
 import 'sheets.dart';
 
 /// The barbell across the full width of its parent.
@@ -29,7 +30,10 @@ class Barbell extends StatelessWidget {
 
 /// The trainer with a slider to go through the rep by hand.
 class MoveStage extends StatefulWidget {
-  const MoveStage(this.id, {super.key, this.height = 330, this.slider = true});
+  const MoveStage(this.id, {super.key, this.height = 330, this.slider = true, this.focus});
+
+  /// The muscle to show alone.
+  final ValueNotifier<String?>? focus;
   final String id;
   final double height;
   final bool slider;
@@ -39,6 +43,20 @@ class MoveStage extends StatefulWidget {
 
 class _MoveStageState extends State<MoveStage> {
   StageShow? _show;
+  void _focus() => _show?.focus = widget.focus!.value;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.focus?.addListener(_focus);
+  }
+
+  @override
+  void dispose() {
+    widget.focus?.removeListener(_focus);
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => Column(
     children: [
@@ -139,22 +157,38 @@ class HowTo extends StatelessWidget {
   }
 }
 
-class ExercisePage extends StatelessWidget {
+class ExercisePage extends StatefulWidget {
   const ExercisePage(this.id, {super.key});
   final String id;
+  @override
+  State<ExercisePage> createState() => _ExercisePageState();
+}
+
+class _ExercisePageState extends State<ExercisePage> {
+  final _focus = ValueNotifier<String?>(null);
+  String get id => widget.id;
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: app,
     builder: (context, _) {
       final e = exercises[id]!, h = c.past(app.sessions, id).reversed.take(5).toList();
       return Sheet(
-        top: MoveStage(id, height: (MediaQuery.sizeOf(context).height * .38).clamp(220, 380)),
+        top: MoveStage(id, focus: _focus, height: (MediaQuery.sizeOf(context).height * .4).clamp(220, 400)),
         foot: [Btn('Swap this in my plan', () => askSwap(context, id), kind: Kind.line)],
         children: [
           Semantics(header: true, child: Text(e['n'], style: context.h1)),
           gap(6),
-          Text('On the machine or in class: ${e['de']}. Works: ${(e['works'] as String).toLowerCase()}.', style: context.soft),
-          gap(20),
+          Text('On the machine or in class: ${e['de']}', style: context.soft),
+          h2(context, 'Muscles it works'),
+          MusclesWorked(id, (m) => _focus.value = m),
+          h2(context, 'How to do it'),
           HowTo(id),
           if (h.isNotEmpty) ...[
             h2(context, 'Your last times'),
@@ -313,13 +347,24 @@ class CardioPage extends StatefulWidget {
 
 class _CardioPageState extends State<CardioPage> {
   String _id = 'walk';
+  final _focus = ValueNotifier<String?>(null);
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final m = cardioMachines[_id]!;
     return Sheet(
-      top: MoveStage(_id, slider: false, height: (MediaQuery.sizeOf(context).height * .4).clamp(220, 380)),
+      top: MoveStage(_id, slider: false, focus: _focus, height: (MediaQuery.sizeOf(context).height * .4).clamp(220, 380)),
       children: [
-        Wrap(spacing: 8, runSpacing: 8, children: [for (final e in cardioMachines.entries) Choice(e.value['n'], _id == e.key, () => setState(() => _id = e.key))]),
+        Wrap(spacing: 8, runSpacing: 8, children: [for (final e in cardioMachines.entries) Choice(e.value['n'], _id == e.key, () => setState(() {
+          _id = e.key;
+          _focus.value = null;
+        }))]),
         gap(20),
         Semantics(header: true, child: Text(m['n'], style: context.h1)),
         gap(4),
@@ -327,6 +372,9 @@ class _CardioPageState extends State<CardioPage> {
         gap(12),
         Text(m['how'], style: context.body),
         gap(18),
+        h2(context, 'Muscles it works'),
+        MusclesWorked(_id, (m) => _focus.value = m, key: ValueKey(_id)),
+        gap(22),
         const Note(title: 'How fast?', body: 'Go at a pace where you can still talk in sentences. If you can sing, speed up. If you can only say single words, slow down.'),
       ],
     );

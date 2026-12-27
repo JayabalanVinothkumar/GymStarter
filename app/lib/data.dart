@@ -597,6 +597,12 @@ const Map<String, Map<String, List<String>>> foods = {
   },
 };
 
+const List<List<String>> anatomySources = [
+  ['BodyParts3D', 'https://dbarchive.biosciencedbc.jp/en/bodyparts3d/desc.html'],
+  ['open-anatomy-3d', 'https://github.com/MervinR07/open-anatomy-3d'],
+  ['CC Attribution 4.0 licence', 'https://creativecommons.org/licenses/by/4.0/'],
+];
+
 const List<List<String>> sources = [
   [
     'World Health Organization: physical activity recommendations',

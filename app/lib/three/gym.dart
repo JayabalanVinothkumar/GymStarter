@@ -81,7 +81,7 @@ class GymShow extends Show {
 
     // machines, each with someone training
     void station(String id, double x, double z, double turn) {
-      final t = Trainer(m, id)
+      final t = Trainer(m, id, far: true)
         ..root.position = v3(x, 0, z)
         ..root.rotation = Quaternion.axisAngle(v3(0, 1, 0), turn);
       _people.add(t);

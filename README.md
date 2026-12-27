@@ -2,7 +2,7 @@
 
 A phone app for people starting at the gym: what to prepare, what to buy, what to do on day one, and a plan that adapts to the person.
 
-You learn each exercise from a 3D trainer you can turn, slow down and pause, drag the pin on the weight stack, pack a 3D gym bag, and walk through the gym before day one. Every workout puts plates on your barbell.
+You learn each exercise from a 3D anatomy figure you can turn, slow down and pause. It shows which muscles work and how hard, and Your muscles shows what you trained in the last 7 days. You drag the pin on the weight stack, pack a 3D gym bag, and walk through the gym before day one. Every workout puts plates on your barbell.
 
 Made with Flutter for the web. No accounts, no tracking. Works offline once installed.
 
@@ -30,9 +30,11 @@ Do not edit the built files by hand. Phones download a release the next time the
 | `lib/coach.dart` | Plan, next weights, safety limits, food targets, guide messages |
 | `lib/store.dart`, `lib/state.dart` | Saving, backup, restore, the workout in progress |
 | `lib/three/` | The 3D scenes: trainer and machines, barbell, bag, gym |
+| `lib/muscles.dart` | Which muscles each exercise works, and what that does for you |
 | `lib/screens/` | The pages |
 | `web/bridge.js` | Installing, sound, keeping the screen on, files |
 | `web/sw.js` | Offline copy of the app |
+| `assets/body/` | The anatomy figure, built with `tool/anatomy/` |
 | `assets/moves/` | Small pictures of each exercise, taken from the 3D scenes |
 | `tool/preview.dart` | Shows one 3D scene on its own |
 | `test/` | Run with `flutter test` |
@@ -45,5 +47,9 @@ On GitHub Pages, everything stays in the phone's browser storage. Move data betw
 - No food numbers for minors, people who report a health point, or people who are underweight.
 - Anyone who reports a health point gets easy cardio only until they confirm a doctor cleared them.
 - First weights are a cautious guess, not a measurement.
+- How hard an exercise works each muscle is the usual role of that muscle, not a measurement.
+
+## Credits
+Anatomy: BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International. Modified by [open-anatomy-3d](https://github.com/MervinR07/open-anatomy-3d) (CC BY 4.0) and for this app, see `app/tool/anatomy/`.
 
 Font: Archivo, SIL Open Font License 1.1.

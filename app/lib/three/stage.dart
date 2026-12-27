@@ -3,6 +3,7 @@ library;
 
 import 'dart:math' as math;
 
+import '../muscles.dart';
 import 'kit.dart';
 import 'trainer.dart';
 import 'view.dart';
@@ -46,6 +47,15 @@ class StageShow extends Show {
   /// Seconds of rest left.
   double Function()? restLeft;
 
+  /// Shows one muscle alone and moves the camera to it.
+  String? focus;
+
+  /// Colours the body by something else than the exercise, by level from 0 to 3.
+  Map<String, double>? tones;
+
+  /// Looks at the standing body from behind.
+  bool back = false;
+
   Shot? _cam;
   final _rack = Node(), _bells = <int, Node>{};
   late final Node _coin;
@@ -55,6 +65,7 @@ class StageShow extends Show {
   @override
   void build() {
     trainer = Trainer(mats, id);
+    if (tones != null) trainer.tones = tones!;
     _built = true;
     scene
       ..add(trainer.root)
@@ -73,7 +84,7 @@ class StageShow extends Show {
     }
     _coin = Node()..add(plate(mats, .5, .1, bright: true)..rotation = axes(v3(0, 0, 1), v3(1, 0, 0)));
     _coin.position = v3(-7, .5, 0);
-    scene.add(_coin);
+    if (id != 'stand') scene.add(_coin);
     tick(0, 0);
   }
 
@@ -117,7 +128,9 @@ class StageShow extends Show {
           : 0;
     }
     if (spot == Spot.weight) at = damp(at, 0, 8, dt);
-    trainer.pose(at);
+    trainer
+      ..focus = spot == Spot.move ? focus : null
+      ..pose(at);
     if (playing && !still && spot == Spot.move) trainer.run(time);
     _turn.tick(dt);
 
@@ -152,12 +165,20 @@ class StageShow extends Show {
   }
 
   Shot _goal() => switch (spot) {
+    Spot.move when focus != null => _near(muscles[focus]!),
+    Spot.move when id == 'stand' => Shot(0, trainer.look, 0, dist: 3.75, yaw: back ? -1.45 : trainer.view, lift: .1),
     Spot.move when close => Shot(0, trainer.look, 0, dist: 3.75 * trainer.zoom, yaw: trainer.view, lift: .15),
     Spot.move => Shot(trainer.pan, trainer.look, 0, dist: 4.1 * trainer.zoom, yaw: trainer.view, lift: .15),
     Spot.weight when trainer.stack != null => Shot(trainer.stack!.root.position.x - .12, .68, 0, dist: 3.5, yaw: 1.0, lift: .12),
     Spot.weight => const Shot(7, .76, 0, dist: 2.5, lift: .36),
     Spot.rest => const Shot(-7, .34, 0, dist: 2.9, lift: .1),
   };
+
+  /// Close to a muscle. When the body lies or leans, the camera stays at the side.
+  Shot _near(Muscle m) {
+    final p = trainer.body.where(focus!), upright = trainer.body.upright;
+    return Shot(p.x, p.y, p.z, dist: 2.5, yaw: upright ? m.yaw : trainer.view, lift: upright ? .1 : id == 'plank' || id == 'pushup' ? .03 : .3);
+  }
 
   @override
   Shot get shot => spot == Spot.move ? _cam!.turned(_turn.angle) : _cam!;

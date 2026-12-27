@@ -15,6 +15,7 @@ import '../theme.dart';
 import '../three/stage.dart';
 import '../three/view.dart';
 import '../words.dart';
+import 'body.dart';
 import 'pages.dart';
 
 void openWorkout(BuildContext context) {
@@ -341,6 +342,10 @@ class _WorkoutPageState extends State<WorkoutPage> {
         ],
         gap(14),
         Fold('How to do it', key: ValueKey('how$id'), open: c.past(app.sessions, id).isEmpty && !g.sets.any((s) => s.ok), child: HowTo(id)),
+        Fold('Muscles it works', key: ValueKey('muscles$id'), child: MusclesWorked(id, (m) {
+          if (_spot == Spot.weight) _look(Spot.move);
+          _show?.focus = m;
+        })),
         Fold('Machine taken, or not for you?', key: ValueKey('swap$id'), child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -516,6 +521,7 @@ class DonePage extends StatelessWidget {
         if (f.ups.isNotEmpty) Note(title: 'More weight than last time', body: f.ups.join(', '), strong: true),
         if (f.pain) const Note(body: 'Something hurt today. Rest it, and see a doctor if it does not fade.'),
         Text('${f.first && f.sets > 0 ? 'Expect sore muscles tomorrow or the day after. That is normal and passes. ' : ''}Drink some water and eat a meal with protein.${nx == null ? '' : ' Next: ${sessionTypes[nx.type]!.toLowerCase()} ${when(nx.date)}.'}', style: context.soft),
+        if (f.sets > 0) ...[gap(16), Rows([RowItem('See the muscles you worked', sub: 'On a 3D body, for the last 7 days', onTap: () => go(context, const BodyPage()))])],
       ],
     );
   }

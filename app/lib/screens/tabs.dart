@@ -14,6 +14,7 @@ import '../theme.dart';
 import '../three/bag.dart';
 import '../three/view.dart';
 import '../words.dart';
+import 'body.dart';
 import 'form.dart';
 import 'pages.dart';
 import 'sheets.dart';
@@ -443,6 +444,7 @@ class Learn extends StatelessWidget {
     ),
     gap(12),
     Rows([
+      RowItem('Your muscles', sub: 'A 3D body that shows what you trained', onTap: () => go(context, const BodyPage())),
       RowItem('Food and drink', sub: 'What to eat for your goal', onTap: () => go(context, const LearnPage('food'))),
       for (final l in learnPages) RowItem(l['t'], sub: l['d'], onTap: () => go(context, LearnPage(l['id']))),
     ]),
@@ -455,6 +457,10 @@ class Learn extends StatelessWidget {
     Text("Training frequency and sets follow these public guidelines. First weights are the app's own cautious guess. This app does not replace a doctor or a trainer.", style: context.soft),
     gap(6),
     for (final s in sources) LinkText(s[0], () => Bridge.open(s[1])),
+    gap(16),
+    Text('How hard an exercise works each muscle follows the usual role of that muscle. It is not a measurement. The 3D muscles: BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International. Modified by open-anatomy-3d (CC BY 4.0), then simplified and made to move for this app.', style: context.small),
+    gap(6),
+    for (final s in anatomySources) LinkText(s[0], () => Bridge.open(s[1])),
   ]);
   }
 }

@@ -1,4 +1,4 @@
-/// Shapes and materials shared by every 3D scene. Everything is built in code, there are no model files.
+/// Shapes and materials shared by every 3D scene. Only the trainer's body is a model file, the rest is built in code.
 library;
 
 import 'dart:math' as math;
@@ -240,7 +240,7 @@ Node _grips(double r, double h, PhysicallyBasedMaterial m) {
 Node dumbbell(Mats m, [double kg = 8]) {
   final n = Node();
   n.add(rod(m.steel, .014)..rotation = axes(Vector3(0, 0, 1), Vector3(1, 0, 0))..scale = Vector3(.014, .2, .014));
-  final r = .045 + .0055 * math.min(kg, 14), h = .05 + .0032 * math.min(kg, 18);
+  final r = .042 + .0045 * math.min(kg, 14), h = .045 + .0028 * math.min(kg, 18);
   for (final s in [-1.0, 1.0]) {
     final head = Node()
       ..rotation = axes(Vector3(0, 0, s), Vector3(1, 0, 0))

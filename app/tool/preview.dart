@@ -27,6 +27,8 @@ class Dev extends StatelessWidget {
         _ => StageShow(q['ex'] ?? 'row', step: double.parse(q['s'] ?? '5'), weight: double.parse(q['w'] ?? '20'))
           ..scrub = q['t'] == null ? null : double.parse(q['t']!)
           ..close = q['bg'] != null
+          ..focus = q['m']
+          ..back = q['back'] != null
           ..spot = Spot.values.byName(q['spot'] ?? 'move')
           ..restLeft = (() => double.parse(q['left'] ?? '0')),
       }, label: 'test'),

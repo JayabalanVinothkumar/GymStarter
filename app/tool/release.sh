@@ -15,6 +15,8 @@ cd build/web
 find . \( -name '*.symbols' -o -name '*.map' \) -delete
 # Hidden files would hide the shaders from git, and GitHub Pages may not serve them.
 find . -name '.*' -type f -delete
+# Converted copies of the body. The app reads the .glb files in assets/body.
+rm -f assets/flutter_scene_generated/*.fsceneb
 rm -rf flutter_service_worker.js flutter.js version.json canvaskit/skwasm* canvaskit/wimp* canvaskit/webparagraph canvaskit/experimental_webparagraph
 
 # The offline list is every file except the two engines (sw.js picks one) and the licence texts.

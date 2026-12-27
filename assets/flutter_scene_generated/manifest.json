@@ -3,6 +3,20 @@
   "package": "first_rep",
   "entries": [
     {
+      "family": "scene",
+      "id": "assets/body/trainer",
+      "file": "scene.trainer.0ac9b9d7.fsceneb",
+      "stamp": "214d9448ce14721f",
+      "source": "assets/body/trainer.glb"
+    },
+    {
+      "family": "scene",
+      "id": "assets/body/trainer_far",
+      "file": "scene.trainer_far.591aef8e.fsceneb",
+      "stamp": "e0400c52316576f3",
+      "source": "assets/body/trainer_far.glb"
+    },
+    {
       "family": "shaderBundle",
       "id": "variants",
       "owner": "scene3d",

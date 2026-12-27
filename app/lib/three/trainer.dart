@@ -4,10 +4,11 @@
 library;
 
 import 'dart:math' as math;
-import 'dart:ui' show Color;
 
 import 'package:flutter_scene/scene.dart' show PhysicallyBasedMaterial;
 
+import '../muscles.dart';
+import 'figure.dart';
 import 'kit.dart';
 
 typedef P2 = (double, double);
@@ -33,7 +34,6 @@ class _Move {
     this.handZ = (.22, .22),
     this.footZ = .11,
     this.flare = 0,
-    this.muscles = const {},
     this.view = .62,
     this.zoom = 1,
     this.look = .92,
@@ -53,124 +53,140 @@ class _Move {
 
   /// How far the elbows point outwards, in degrees.
   final double flare;
-  final Set<String> muscles;
 
   /// Camera: start angle, distance and height of the point it looks at.
   final double view, zoom, look;
 }
 
+/// How the hands hold on, by exercise: degrees of turning (0 palms up in a curl, 90 thumbs up, 180 palms down) and how
+/// closed the fist is.
+const _hold = <String, (double, double)>{
+  'goblet': (70, .8), 'stepup': (90, .35), 'rdl': (175, 1), 'bridge': (180, .05), 'legpress': (90, 1), 'legcurl': (90, 1),
+  'chestpress': (90, 1), 'pushup': (180, 0), 'row': (165, 1), 'latpull': (170, 1), 'facepull': (130, 1), 'shoulderpress': (175, 1),
+  'curl': (0, 1), 'pushdown': (175, 1), 'calf': (175, .9), 'deadbug': (90, .2), 'plank': (90, 1), 'balance': (170, .5),
+  'walk': (90, .4), 'bike': (170, 1), 'cross': (90, 1), 'stand': (45, .15), //
+};
+
+/// Where the hands stay on something fixed. Elsewhere they move with the shoulders.
+const _fixedHands = {'pushup', 'bike', 'calf', 'balance', 'legpress', 'legcurl', 'plank', 'bridge'};
+
 const _moves = <String, _Move>{
+  'stand': _Move(
+    _Pose((117, 44), (116, 88), (116, 146), (122, 92)),
+    _Pose((117, 44), (116, 88), (116, 146), (122, 91)),
+    handZ: (.33, .33), footZ: .13, view: 1.35, look: .92, //
+  ),
   'legpress': _Move(
     _Pose((48, 70), (76, 108), (122, 84), (70, 104)),
     _Pose((48, 70), (76, 108), (130, 79), (70, 104)),
-    handZ: (.27, .27), muscles: {'quads', 'glutes'}, view: .75, zoom: 1.12, look: .7, //
+    handZ: (.27, .27), view: .75, zoom: 1.12, look: .7, //
   ),
   'goblet': _Move(
     _Pose((120, 44), (118, 88), (118, 146), (136, 58)),
     _Pose((128, 72), (98, 112), (118, 146), (146, 86)),
-    handZ: (.045, .045), footZ: .19, flare: 35, muscles: {'quads', 'glutes', 'core'}, look: .86, //
+    handZ: (.045, .045), footZ: .19, flare: 35, look: .86, //
   ),
   'stepup': _Move(
     _Pose((104, 56), (102, 98), (136, 126), (98, 98)),
     _Pose((137, 26), (136, 68), (136, 126), (134, 68)),
-    foot2: ((102, 146), (122, 118)), handZ: (.24, .24), muscles: {'quads', 'glutes'}, zoom: 1.18, look: 1.05, //
+    foot2: ((102, 146), (122, 118)), handZ: (.24, .24), zoom: 1.18, look: 1.05, //
   ),
   'rdl': _Move(
     _Pose((116, 42), (114, 86), (114, 146), (122, 88)),
     _Pose((142, 76), (100, 88), (114, 146), (138, 120)),
-    handZ: (.2, .2), muscles: {'hams', 'glutes', 'back'}, view: .5, look: .86, //
+    handZ: (.2, .2), view: .5, look: .86, //
   ),
   'bridge': _Move(
     _Pose((66, 132), (110, 134), (146, 140), (104, 138), (48, 132)),
     _Pose((66, 132), (106, 112), (146, 140), (104, 138), (48, 132)),
-    handZ: (.27, .27), footZ: .13, muscles: {'glutes', 'hams'}, zoom: .92, look: .35, //
+    handZ: (.27, .27), footZ: .13, zoom: .92, look: .35, //
   ),
   'legcurl': _Move(
     _Pose((82, 52), (86, 98), (149, 104), (104, 92)),
     _Pose((82, 52), (86, 98), (116, 130), (104, 92)),
-    handZ: (.24, .24), muscles: {'hams'}, view: .8, look: .75, //
+    handZ: (.24, .24), view: .8, look: .75, //
   ),
   'chestpress': _Move(
     _Pose((90, 62), (90, 108), (118, 146), (108, 66)),
     _Pose((90, 62), (90, 108), (118, 146), (133, 66)),
-    handZ: (.27, .22), footZ: .17, flare: 55, muscles: {'chest', 'delts', 'triceps'}, view: .85, zoom: 1.08, look: .95, //
+    handZ: (.27, .22), footZ: .17, flare: 55, view: .85, zoom: 1.08, look: .95, //
   ),
   'pushup': _Move(
     _Pose((128, 58), (96, 92), (48, 132), (150, 96)),
     _Pose((140, 80), (98, 100), (48, 132), (150, 96)),
-    knee: 1, handZ: (.25, .25), flare: 40, muscles: {'chest', 'triceps', 'core'}, look: .55, //
+    knee: 1, handZ: (.25, .25), flare: 40, look: .55, //
   ),
   'row': _Move(
     _Pose((92, 66), (82, 110), (142, 118), (134, 80)),
     _Pose((80, 65), (82, 110), (142, 118), (104, 90)),
-    handZ: (.06, .1), flare: 12, muscles: {'back', 'biceps'}, view: .7, zoom: 1.1, look: .7, //
+    handZ: (.06, .1), flare: 12, view: .7, zoom: 1.1, look: .7, //
   ),
   'latpull': _Move(
     _Pose((98, 66), (98, 110), (126, 146), (110, 27)),
     _Pose((94, 67), (98, 110), (126, 146), (112, 64)),
-    handZ: (.36, .36), footZ: .15, flare: 65, muscles: {'back', 'biceps'}, view: 1, zoom: 1.2, look: 1, //
+    handZ: (.36, .36), footZ: .15, flare: 65, view: 1, zoom: 1.2, look: 1, //
   ),
   'facepull': _Move(
     _Pose((98, 50), (96, 94), (92, 146), (141, 44)),
     _Pose((96, 50), (96, 94), (92, 146), (114, 38)),
-    handZ: (.07, .25), flare: 80, muscles: {'delts', 'back'}, view: .8, zoom: 1.12, look: .9, //
+    handZ: (.07, .25), flare: 80, view: .8, zoom: 1.12, look: .9, //
   ),
   'shoulderpress': _Move(
     _Pose((92, 64), (92, 108), (120, 146), (104, 54)),
     _Pose((92, 64), (92, 108), (120, 146), (98, 22)),
-    handZ: (.28, .24), footZ: .17, flare: 60, muscles: {'delts', 'triceps'}, view: .85, zoom: 1.14, look: .92, //
+    handZ: (.28, .24), footZ: .17, flare: 60, view: .85, zoom: 1.14, look: .92, //
   ),
   'curl': _Move(
     _Pose((116, 42), (114, 86), (114, 146), (122, 85)),
     _Pose((116, 42), (114, 86), (114, 146), (134, 48)),
-    muscles: {'biceps'}, view: .8, //
+    handZ: (.25, .27), view: .8, //
   ),
   'pushdown': _Move(
     _Pose((110, 44), (104, 88), (104, 146), (131, 58)),
     _Pose((110, 44), (104, 88), (104, 146), (122, 86)),
-    handZ: (.12, .12), muscles: {'triceps'}, view: .45, zoom: 1.2, look: .98, //
+    handZ: (.12, .12), view: .45, zoom: 1.2, look: .98, //
   ),
   'calf': _Move(
     _Pose((112, 42), (112, 86), (112, 146), (138, 72)),
     _Pose((112, 26), (112, 70), (112, 129), (138, 66)),
-    toe: (126, 134), muscles: {'calves'}, view: .4, zoom: 1.1, look: 1, //
+    toe: (126, 134), view: .4, zoom: 1.1, look: 1, //
   ),
   'deadbug': _Move(
     _Pose((82, 132), (126, 134), (166, 104), (82, 90), (64, 132)),
     _Pose((82, 132), (126, 134), (186, 126), (42, 112), (64, 132)),
     foot2: ((166, 104), (166, 104)), hand2: ((82, 90), (82, 90)), handZ: (.17, .17),
-    muscles: {'core'}, zoom: 1, look: .4, //
+    zoom: 1, look: .4, //
   ),
   'plank': _Move(
     _Pose((142, 112), (98, 122), (38, 136), (164, 138), (160, 104)),
     _Pose((142, 111), (98, 119), (38, 136), (164, 138), (160, 103)),
-    knee: 1, elbowAt: (142, 138), handZ: (.15, .15), footZ: .08, muscles: {'core'}, look: .3, //
+    knee: 1, elbowAt: (142, 138), handZ: (.15, .15), footZ: .08, look: .3, //
   ),
   'balance': _Move(
     _Pose((116, 42), (116, 86), (116, 146), (118, 86)),
     _Pose((116, 42), (116, 86), (116, 146), (146, 66)),
-    foot2: ((116, 146), (128, 116)), handZ: (.24, .26), footZ: .07, muscles: {'calves', 'glutes'}, //
+    foot2: ((116, 146), (128, 116)), handZ: (.24, .26), footZ: .07, //
   ),
   'walk': _Move(
     _Pose((110, 40), (106, 84), (128, 142), (126, 76)),
     _Pose((110, 40), (106, 84), (86, 138), (94, 78)),
-    foot2: ((86, 138), (128, 142)), hand2: ((94, 78), (126, 76)), footZ: .08, muscles: {'quads', 'calves'}, //
+    foot2: ((86, 138), (128, 142)), hand2: ((94, 78), (126, 76)), footZ: .08, //
   ),
   'bike': _Move(
     _Pose((112, 48), (92, 88), (118, 138), (148, 74)),
     _Pose((112, 48), (92, 88), (118, 112), (148, 74)),
-    foot2: ((118, 112), (118, 138)), footZ: .12, muscles: {'quads', 'calves'}, look: .85, //
+    foot2: ((118, 112), (118, 138)), footZ: .12, look: .85, //
   ),
   'cross': _Move(
     _Pose((112, 38), (110, 82), (134, 134), (142, 62)),
     _Pose((112, 38), (110, 82), (88, 134), (126, 76)),
-    foot2: ((88, 134), (134, 134)), hand2: ((126, 76), (142, 62)), muscles: {'quads', 'glutes'}, //
+    foot2: ((88, 134), (134, 134)), hand2: ((126, 76), (142, 62)), //
   ),
 };
 
 bool hasMove(String id) => _moves.containsKey(id);
 
-const _u = 1 / 70, _leg = 30.5 * _u, _arm = 22 * _u;
+const _u = 1 / 70;
 double _x(double x) => (x - 118) * _u;
 double _y(double y) => (149 - y) * _u;
 Vector3 _at(P2 p, [double z = 0]) => Vector3(_x(p.$1), _y(p.$2), z);
@@ -187,7 +203,8 @@ class _Now {
 typedef _Update = void Function(_Now n);
 
 class Trainer {
-  Trainer(this.m, this.id) : _mv = _moves[id]! {
+  /// [far] draws a lighter body, for people in the distance.
+  Trainer(this.m, this.id, {bool far = false}) : _mv = _moves[id]!, body = Figure(far: far) {
     _buildBody();
     root.add(_gear);
     _buildGear();
@@ -197,6 +214,13 @@ class Trainer {
   final Mats m;
   final String id;
   final _Move _mv;
+  final Figure body;
+
+  /// Muscles by level. Set it to colour the body by something else than the exercise.
+  late Map<String, double> tones = {for (final e in (work[id] ?? const <String, int>{}).entries) e.key: e.value.toDouble()};
+
+  /// Shows one muscle alone.
+  String? focus;
   final Node root = Node();
   final Node _gear = Node();
   final _updates = <_Update>[];
@@ -210,115 +234,56 @@ class Trainer {
   double get pan => stack == null ? 0 : .42;
 
   // ---------- body ----------
-  late final _muscle = {
-    for (final k in _mv.muscles) k: paint(const Color(0xFFE4E7E8), rough: .45),
-  };
-  PhysicallyBasedMaterial _mat(String muscle) => _muscle[muscle] ?? m.chalk;
-
-  final _torso = Node(), _head = Node(), _neck = Node();
-  late final List<_Limb> _legs, _arms;
+  final _shoes = [Node(), Node()];
 
   void _buildBody() {
-    const pi = math.pi, len = 44 * _u;
-    Ring at(double t, double rx, double rz, [double ox = 0]) => (t * len, rx, rz, ox);
-    final lower = [at(-.16, .062, .10), at(-.08, .098, .142), at(.05, .11, .155), at(.2, .1, .14)];
-    final mid = [at(.2, .1, .14), at(.38, .092, .128, .004), at(.55, .104, .142, .006)];
-    final upper = [at(.55, .104, .142, .006), at(.74, .122, .165, .008), at(.9, .108, .168), at(1.02, .066, .12, -.008), at(1.1, .036, .05, -.01)];
-    Node panel(List<Ring> r, double a0, double a1, PhysicallyBasedMaterial mat) =>
-        part(skin(r, a0: a0, a1: a1), mat);
-    _torso
-      ..add(panel(lower, -pi, pi, m.rubber))
-      ..add(panel(mid, -pi / 2, pi / 2, _mat('core')))
-      ..add(panel(mid, pi / 2, 3 * pi / 2, _mat('back')))
-      ..add(panel(upper, -pi / 2, pi / 2, _mat('chest')))
-      ..add(panel(upper, pi / 2, 3 * pi / 2, _mat('back')));
-    for (final z in [-1.0, 1.0]) {
-      _torso.add(
-        part(skin([(-.1, .02, .02, 0), (-.065, .06, .062, 0), (0, .08, .078, 0), (.06, .064, .064, 0), (.1, .02, .02, 0)]),
-            _muscle['glutes'] ?? m.rubber, Vector3(-.038, -.025, z * .072)),
-      );
+    root.add(body.root);
+    for (final shoe in _shoes) {
+      // Sole down (-y), toe forward (+x).
+      shoe
+        ..add(part(skin([(-.052, .115, .042, .045), (-.044, .12, .046, .045), (-.01, .105, .045, .036), (.022, .066, .042, .002), (.056, .05, .042, -.006)]), m.rubber))
+        ..add(part(skin([(-.062, .117, .043, .045), (-.05, .122, .047, .045)]), m.accent))
+        ..add(part(lathe([(0, -.0621), (.1, -.0621)], segments: 24), m.accent, Vector3(.045, 0, 0))..scale = Vector3(1.15, 1, .42));
+      root.add(shoe);
     }
-    _head
-      ..add(part(skin([(-.135, .02, .02, .02), (-.11, .06, .05, .018), (-.02, .093, .074, .004), (.06, .095, .078, -.004), (.115, .058, .05, -.004), (.13, .008, .008, -.004)], fine: 4), m.chalk))
-      ..add(part(skin([(.028, .1, .083, -.004), (.05, .102, .084, -.004), (.062, .098, .082, -.004)]), m.accent));
-    _neck.add(part(skin([(0, .05, .052, 0), (.5, .042, .044, 0), (1, .046, .046, 0)]), m.rubber));
-
-    _legs = [
-      for (final _ in [1, -1])
-        _Limb(
-          root,
-          // Rings run from the lower end (0) to the upper end (length).
-          upper: [
-            (0, .052, .05, 0), (.08, .058, .054, .006), (.22, .078, .07, .008), (.34, .088, .08, .004), (_leg, .07, .072, 0), //
-          ],
-          lower: [(0, .034, .034, 0), (.1, .037, .036, -.004), (.27, .058, .052, -.016), (.36, .055, .05, -.008), (_leg, .044, .046, 0)],
-          front: (_mat('quads'), m.chalk),
-          back: (_mat('hams'), _mat('calves')),
-          joint: (m.rubber, .053),
-          top: null,
-        ),
-    ];
-    _arms = [
-      for (final _ in [1, -1])
-        _Limb(
-          root,
-          upper: [(0, .036, .035, 0), (.1, .047, .042, .003), (.2, .05, .046, .002), (_arm, .046, .046, 0)],
-          lower: [(0, .025, .029, 0), (.12, .034, .034, 0), (.24, .042, .04, 0), (_arm, .035, .035, 0)],
-          front: (_mat('biceps'), m.chalk),
-          back: (_mat('triceps'), m.chalk),
-          joint: (m.rubber, .038),
-          top: (_mat('delts'), .073),
-        ),
-    ];
-    for (final l in _legs) {
-      l.end.add(
-        // A shoe, sole down (-y), toe forward (+x).
-        part(skin([(-.052, .115, .042, .045), (-.044, .12, .046, .045), (-.01, .105, .043, .038), (.022, .06, .036, .004), (.05, .036, .034, -.006)]), m.rubber),
-      );
-      l.end.add(part(skin([(-.062, .117, .043, .045), (-.05, .122, .047, .045)]), m.accent));
-      l.end.add(part(lathe([(0, -.0621), (.1, -.0621)], segments: 24), m.accent, Vector3(.045, 0, 0))..scale = Vector3(1.15, 1, .42));
-    }
-    for (final a in _arms) {
-      a.end.add(part(skin([(-.1, .012, .02, .006), (-.08, .03, .034, .006), (-.035, .034, .038, .002), (.01, .025, .029, 0)]), m.rubber));
-    }
-    root
-      ..add(_torso)
-      ..add(_head)
-      ..add(_neck);
   }
 
   /// Puts everything where it is at [t], from 0 (start) to 1 (end of the effort).
   void pose(double t) {
     final a = _mv.a, b = _mv.b;
     final s = _mix(a.s, b.s, t), h = _mix(a.h, b.h, t), f = _mix(a.f, b.f, t), w = _mix(a.w, b.w, t);
-    final hip = _at(h), sho = _at(s), up = sho - hip, len = up.length;
-    final front = Vector3(up.y, -up.x, 0)..normalize(), upN = up / len;
-    _torso
-      ..position = hip
-      ..rotation = axes(up, front)
-      ..scale = Vector3(1, len / (44 * _u), 1);
+    final hip = _at(h), drawn = _at(s), upN = (drawn - hip).normalized();
+    final front = Vector3(upN.y, -upN.x, 0);
+    final chest = hip + upN * trunkLen;
+    body
+      ..bone('pelvis', hip, upN, front)
+      ..bone('chest', chest, upN, front);
 
-    final lying = a.head != null;
-    final Vector3 head = lying ? _at(_mix(a.head!, b.head!, t)) : sho + upN * .262 + front * .02;
-    final toHead = head - sho;
-    _head
-      ..position = head
-      ..rotation = lying ? axes(toHead, front) : axes(upN * .75 + Vector3(0, .25, 0), front + Vector3(.35, 0, 0));
-    final base = sho + upN * .03;
-    _neck
-      ..position = base
-      ..rotation = axes(head - base, front)
-      ..scale = Vector3(1, math.max(.05, (head - base).length - .1), 1);
+    // The poses are drawn with a longer trunk. Free hands move along with the shoulders.
+    final shift = chest - (drawn - upN * .035);
+    if (_fixedHands.contains(id)) shift.setFrom(_mv.elbowAt == null && id != 'bridge' ? Vector3.zero() : Vector3(shift.x, 0, 0));
+
+    final lying = a.head != null, headUp = id == 'plank' ? (upN - front * .1).normalized() : lying ? Vector3(-1, .06, 0).normalized() : (upN * .75 + Vector3(0, .25, 0)).normalized();
+    final headFront = id == 'plank' ? front : lying ? Vector3(.06, 1, 0) : front + Vector3(.35, 0, 0), neckUp = (upN + headUp).normalized();
+    final neck = chest + upN * .0627 - front * .0157, neckFront = Vector3(neckUp.y, -neckUp.x, 0);
+    body
+      ..bone('neck', neck, neckUp, neckFront)
+      ..bone('head', neck + neckUp * .094 + neckFront * .026, headUp, headFront);
 
     final f2 = _mv.foot2 == null ? f : _mix(_mv.foot2!.$1, _mv.foot2!.$2, t);
     final w2 = _mv.hand2 == null ? w : _mix(_mv.hand2!.$1, _mv.hand2!.$2, t);
     final hz = lerp(_mv.handZ.$1, _mv.handZ.$2, t), n = _now..t = t;
+    final (roll, fist) = _hold[id] ?? (90.0, 1.0);
+    // The model's left side is at negative z.
     for (final (i, z) in const [1.0, -1.0].indexed) {
-      final ft = i == 0 ? f : f2, hd = i == 0 ? w : w2;
+      final ft = i == 0 ? f : f2, hd = i == 0 ? w : w2, side = i == 0 ? '_r' : '_l';
       // legs
-      final hipJ = hip + Vector3(0, 0, z * .085), foot = _at(ft, z * _mv.footZ);
+      final hipJ = hip + Vector3(0, 0, z * hipHalf), foot = _at(ft, z * _mv.footZ);
       final bend = _bend(h, ft, _mv.knee) + Vector3(0, 0, z * (_mv.footZ - .1) * 2.2);
-      final ankle = _legs[i].solve(hipJ, foot, _leg, bend, bend);
+      final (knee, ankle) = _reach(hipJ, foot, thighLen, shinLen, bend);
+      body
+        ..bone('thigh$side', knee, hipJ - knee, bend)
+        ..bone('shin$side', ankle, knee - ankle, bend);
       Vector3 sole, toeDir;
       if (_mv.toe != null) {
         toeDir = _at(_mv.toe!, ankle.z) - ankle;
@@ -326,23 +291,41 @@ class Trainer {
       } else {
         (toeDir, sole) = _foot(ankle, i == 1 && _mv.foot2 != null, t);
       }
-      _legs[i].end
+      _shoes[i]
         ..position = ankle
         ..rotation = axes(-sole, toeDir + Vector3(0, 0, z * (_mv.footZ > .14 ? .3 : .08)));
-      // arms
-      final shoJ = sho + Vector3(0, 0, z * .192) - upN * .035, hand = _at(hd, z * hz);
-      Vector3 wrist;
+      // arms, with the shoulder rising as the arm goes up
+      var shoJ = chest + Vector3(0, 0, z * shoulderHalf);
+      final hand = _at(hd, z * hz) + shift;
+      final lift = smooth(((hand - shoJ).normalized().dot(upN) + .1) / 1.1);
+      shoJ += upN * (.045 * lift) - Vector3(0, 0, z * .018 * lift);
+      Vector3 elbow, wrist, pole;
       if (_mv.elbowAt case final e?) {
-        wrist = _arms[i].place(shoJ, _at(e, z * .19), hand, -front);
+        elbow = _at(e, z * .19) + shift;
+        elbow = shoJ + (elbow - shoJ).normalized() * upperArmLen;
+        wrist = elbow + (hand - elbow).normalized() * foreArmLen;
+        pole = -front;
       } else {
         final fl = _mv.flare * math.pi / 180, inPlane = _bend(s, hd, 1);
-        final pole = inPlane * math.cos(fl) + Vector3(0, -.25 * math.sin(fl), z * math.sin(fl));
-        wrist = _arms[i].solve(shoJ, hand, _arm, pole, -pole);
+        pole = inPlane * math.cos(fl) + Vector3(0, -.25 * math.sin(fl), z * math.sin(fl));
+        (elbow, wrist) = _reach(shoJ, hand, upperArmLen, foreArmLen, pole);
       }
-      _arms[i].end
-        ..position = wrist
-        ..rotation = _arms[i].lower.rotation;
-      final grip = wrist + (wrist - _arms[i].elbowAt).normalized() * .055;
+      final fore = (elbow - wrist).normalized(), inner = -pole;
+      final palm0 = (inner - fore * inner.dot(fore)).normalized(), across = palm0.cross(fore) * -z;
+      Vector3 turned(double part) => palm0 * math.cos(roll * part * math.pi / 180) + across * math.sin(roll * part * math.pi / 180);
+      body
+        ..bone('clav$side', shoJ, upN, front)
+        ..bone('uarm$side', elbow, shoJ - elbow, inner)
+        ..bone('farm$side', wrist, fore, turned(.12))
+        ..bone('twist$side', wrist, fore, turned(.62));
+      final Vector3 grip;
+      if (id == 'pushup') {
+        body.hand(side, wrist, Vector3(-1, .12, 0), Vector3(0, -1, 0), 0);
+        grip = wrist;
+      } else {
+        body.hand(side, wrist, fore, turned(1), fist);
+        grip = wrist - fore * .085 + turned(1) * .03;
+      }
       if (i == 0) {
         n
           ..footL = ankle
@@ -357,14 +340,24 @@ class Trainer {
     for (final u in _updates) {
       u(n);
     }
+    // Back rests and weight stacks would hide the muscle.
+    _gear.visible = focus == null || stack == null;
     // Working muscles glow with the effort.
-    final glow = .25 + .75 * t;
-    for (final x in _muscle.values) {
-      x
-        ..setBaseColor(Color.lerp(const Color(0xFFE4E7E8), accentColor, glow)!.toRgba())
-        ..setEmissiveColor(accentColor.toRgba())
-        ..emissiveStrength = .10 + .32 * t;
+    final heat = id == 'stand' ? 1.0 : .2 + .8 * t;
+    for (final k in muscles.keys) {
+      body.tone(k, focus == null ? tones[k] ?? 0 : (k == focus ? 3 : 0), heat: focus == null ? heat : .8 + .2 * t);
     }
+  }
+
+  /// Reaches from [a] towards [b] with two bones, bending to [pole]. Returns the middle and the end it reached.
+  (Vector3, Vector3) _reach(Vector3 a, Vector3 b, double l1, double l2, Vector3 pole) {
+    var d = b - a;
+    final max = (l1 + l2) * .996, min = (l1 - l2).abs() + .06;
+    if (d.length > max) d = d.normalized() * max;
+    if (d.length < min) d = d.normalized() * min;
+    final n = d.normalized(), len = d.length, p = (pole - n * pole.dot(n)).normalized();
+    final along = (l1 * l1 - l2 * l2 + len * len) / (2 * len);
+    return (a + n * along + p * math.sqrt(math.max(0, l1 * l1 - along * along)), a + d);
   }
 
   /// The side a joint between [a] and [b] bends to, in the side view.
@@ -654,62 +647,6 @@ class Trainer {
 
   /// Walking and cycling go around instead of up and down.
   bool get cyclic => id == 'walk' || id == 'bike' || id == 'cross';
-}
-
-/// Two segments with a joint between them.
-class _Limb {
-  _Limb(
-    Node root, {
-    required List<Ring> upper,
-    required List<Ring> lower,
-    required (PhysicallyBasedMaterial, PhysicallyBasedMaterial) front,
-    required (PhysicallyBasedMaterial, PhysicallyBasedMaterial) back,
-    required (PhysicallyBasedMaterial, double) joint,
-    required (PhysicallyBasedMaterial, double)? top,
-  }) {
-    const h = math.pi / 2;
-    void seg(Node n, List<Ring> r, PhysicallyBasedMaterial f, PhysicallyBasedMaterial b) => n
-      ..add(part(skin(r, a0: -h, a1: h, segments: 10), f))
-      ..add(part(skin(r, a0: h, a1: 3 * h, segments: 10), b));
-    seg(this.upper, upper, front.$1, back.$1);
-    seg(this.lower, lower, front.$2, back.$2);
-    _joint = part(Trainer._ball, joint.$1)..scale = Vector3.all(joint.$2);
-    if (top case (final m, final r)) {
-      _top = part(Trainer._ball, m)..scale = Vector3(r, r * 1.08, r);
-      root.add(_top!);
-    }
-    for (final n in [this.upper, this.lower, _joint, end]) {
-      root.add(n);
-    }
-  }
-
-  final Node upper = Node(), lower = Node(), end = Node();
-  late final Node _joint;
-  Node? _top;
-  Vector3 elbowAt = Vector3.zero();
-
-  /// Reaches from [a] towards [b] with two segments of [l], bending to [pole]. Returns the end it reached.
-  Vector3 solve(Vector3 a, Vector3 b, double l, Vector3 pole, Vector3 front) {
-    var d = b - a;
-    final max = l * 2 * .995;
-    if (d.length > max) d = d.normalized() * max;
-    final n = d.normalized(), p = (pole - n * pole.dot(n))..normalize();
-    final mid = a + d * .5 + p * math.sqrt(math.max(0, l * l - d.length2 / 4));
-    return place(a, mid, a + d, front);
-  }
-
-  Vector3 place(Vector3 a, Vector3 mid, Vector3 b, Vector3 front) {
-    elbowAt = mid;
-    upper
-      ..position = mid
-      ..rotation = axes(a - mid, front);
-    lower
-      ..position = b
-      ..rotation = axes(mid - b, front);
-    _joint.position = mid;
-    _top?.position = a;
-    return b;
-  }
 }
 
 /// A stack of plates with a pin. The pin and the lifted part follow the chosen weight.

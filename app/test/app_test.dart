@@ -6,9 +6,14 @@ import 'package:first_rep/bridge_stub.dart';
 import 'package:first_rep/coach.dart' as c;
 import 'package:first_rep/data.dart';
 import 'package:first_rep/main.dart';
+import 'package:first_rep/muscles.dart';
+import 'package:first_rep/screens/body.dart';
+import 'package:first_rep/screens/pages.dart';
 import 'package:first_rep/state.dart';
+import 'package:first_rep/theme.dart';
 import 'package:first_rep/three/trainer.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show Brightness, MaterialApp;
 
 final _today = c.ymd(DateTime.now());
 Map<String, dynamic> _docs() => {
@@ -79,6 +84,37 @@ void main() {
     for (final id in [...exercises.keys, ...cardioMachines.keys]) {
       expect(hasMove(id), true, reason: id);
     }
+  });
+
+  test('every exercise and cardio machine names its muscles', () {
+    for (final id in [...exercises.keys, ...cardioMachines.keys]) {
+      expect(workOf(id), isNotEmpty, reason: id);
+      if (id != 'walk') expect(workOf(id).first.$2, 3, reason: '$id has no main muscle');
+      expect(gain[id], isNotNull, reason: id);
+      expect(workOf(id).every((x) => muscles.containsKey(x.$1)), true, reason: id);
+    }
+  });
+
+  test('the body map counts the last 7 days only', () {
+    final s = app.sessions.single;
+    expect(weekSets([s], _today)['lats'], 2);
+    expect(weekSets([s], c.addDays(_today, 4))['lats'], 2);
+    expect(weekSets([s], c.addDays(_today, 5)), isEmpty);
+  });
+
+  testWidgets('shows the muscles of an exercise and the body map', (t) async {
+    t.view.physicalSize = const Size(393, 1600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(theme: themeFor(Brightness.light), home: const ExercisePage('row')));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('Main work'), findsWidgets);
+    await t.tap(find.text(muscles['lats']!.name));
+    await t.pump();
+    expect(find.textContaining(muscles['lats']!.de), findsOneWidget);
+    await t.pumpWidget(MaterialApp(theme: themeFor(Brightness.light), home: const BodyPage()));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('2 sets'), findsWidgets);
   });
 
   testWidgets('shows the person and their week', (t) async {
