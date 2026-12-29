@@ -2,7 +2,7 @@
 
 A phone app for people starting at the gym: what to prepare, what to buy, what to do on day one, and a plan that adapts to the person.
 
-You learn each exercise from a 3D anatomy figure you can turn, slow down and pause. It shows which muscles work and how hard, and Your muscles shows what you trained in the last 7 days. You drag the pin on the weight stack, pack a 3D gym bag, and walk through the gym before day one. Every workout puts plates on your barbell.
+You learn each exercise from a 3D anatomy figure you can turn, slow down and pause. It is drawn like an anatomy sketch: red muscles swell as they contract, arrows show the way, and a tap shows one muscle on the bones. It shows which muscles work and how hard, and Your muscles shows what you trained in the last 7 days. You drag the pin on the weight stack, pack a 3D gym bag, and walk through the gym before day one. Every workout puts plates on your barbell.
 
 Made with Flutter for the web. No accounts, no tracking. Works offline once installed.
 

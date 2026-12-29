@@ -4,6 +4,7 @@
 library;
 
 import 'dart:math' as math;
+import 'dart:ui' show Color;
 
 import 'package:flutter_scene/scene.dart' show PhysicallyBasedMaterial;
 
@@ -184,6 +185,12 @@ const _moves = <String, _Move>{
   ),
 };
 
+/// Moves that go down first: the working muscles are longest at the end and contract on the way back.
+bool startsDown(String id) => const {'goblet', 'rdl', 'pushup'}.contains(id);
+
+/// Moves where the working muscles keep their length and hold the body still.
+bool holdsStill(String id) => const {'plank', 'deadbug', 'balance'}.contains(id);
+
 bool hasMove(String id) => _moves.containsKey(id);
 
 const _u = 1 / 70;
@@ -203,11 +210,19 @@ class _Now {
 typedef _Update = void Function(_Now n);
 
 class Trainer {
-  /// [far] draws a lighter body, for people in the distance.
-  Trainer(this.m, this.id, {bool far = false}) : _mv = _moves[id]!, body = Figure(far: far) {
+  /// [far] draws a lighter body, for people in the distance. [ghost] draws only the body, in one colour.
+  Trainer(this.m, this.id, {bool far = false, Color? ghost}) : _mv = _moves[id]!, body = Figure(far: far, ghost: ghost) {
     _buildBody();
     root.add(_gear);
-    _buildGear();
+    if (ghost == null) _buildGear();
+    if (!far) {
+      outline(_gear);
+      _shoes.forEach(outline);
+    }
+    _ghost = ghost != null;
+    for (final s in _shoes) {
+      s.visible = ghost == null;
+    }
     pose(0);
   }
 
@@ -221,6 +236,7 @@ class Trainer {
 
   /// Shows one muscle alone.
   String? focus;
+  late final bool _ghost;
   final Node root = Node();
   final Node _gear = Node();
   final _updates = <_Update>[];
@@ -242,8 +258,8 @@ class Trainer {
       // Sole down (-y), toe forward (+x).
       shoe
         ..add(part(skin([(-.052, .115, .042, .045), (-.044, .12, .046, .045), (-.01, .105, .045, .036), (.022, .066, .042, .002), (.056, .05, .042, -.006)]), m.rubber))
-        ..add(part(skin([(-.062, .117, .043, .045), (-.05, .122, .047, .045)]), m.accent))
-        ..add(part(lathe([(0, -.0621), (.1, -.0621)], segments: 24), m.accent, Vector3(.045, 0, 0))..scale = Vector3(1.15, 1, .42));
+        ..add(part(skin([(-.062, .117, .043, .045), (-.05, .122, .047, .045)]), m.cover))
+        ..add(part(lathe([(0, -.0621), (.1, -.0621)], segments: 24), m.cover, Vector3(.045, 0, 0))..scale = Vector3(1.15, 1, .42));
       root.add(shoe);
     }
   }
@@ -342,11 +358,35 @@ class Trainer {
     }
     // Back rests and weight stacks would hide the muscle.
     _gear.visible = focus == null || stack == null;
-    // Working muscles glow with the effort.
-    final heat = id == 'stand' ? 1.0 : .2 + .8 * t;
+    if (_ghost) return;
+    final tension = id == 'stand' ? .5 : contraction(t);
+    if (focus != _alone) body.alone(_alone = focus);
     for (final k in muscles.keys) {
-      body.tone(k, focus == null ? tones[k] ?? 0 : (k == focus ? 3 : 0), heat: focus == null ? heat : .8 + .2 * t);
+      body.tone(k, focus == null ? tones[k] ?? 0 : (k == focus ? 3 : 0), tension: tension);
     }
+  }
+
+  String? _alone;
+
+  bool get goesDownFirst => startsDown(id);
+  bool get holds => holdsStill(id);
+
+  /// How far the working muscles have contracted at [t].
+  double contraction(double t) => holds ? .75 : goesDownFirst ? 1 - t : t;
+
+  /// The way the hands, the chest, the hips or the feet travel, whichever moves most, in the side view.
+  List<Vector3> path([int steps = 40]) {
+    final ways = [<Vector3>[], <Vector3>[], <Vector3>[], <Vector3>[]];
+    for (var i = 0; i <= steps; i++) {
+      pose(i / steps);
+      ways[0].add(_now.handL.clone());
+      ways[1].add(body.at('chest') + Vector3(0, 0, .22));
+      ways[2].add(body.at('pelvis') + Vector3(0, 0, .22));
+      ways[3].add(_now.footL.clone());
+    }
+    pose(0);
+    double far(List<Vector3> w) => (w.last - w.first).length;
+    return ways.reduce((a, b) => far(b) > far(a) * 1.15 ? b : a);
   }
 
   /// Reaches from [a] towards [b] with two bones, bending to [pole]. Returns the middle and the end it reached.
@@ -440,6 +480,7 @@ class Trainer {
     _load2
       ?..removeAll()
       ..add(dumbbell(m, kg));
+    [_load!, ?_load2].forEach(outline);
   }
 
   Node? _load2;
@@ -462,7 +503,7 @@ class Trainer {
         for (final z in [-.2, .2]) {
           _tube([(104, 144), (190, 144)], z, .022, m.darkSteel);
         }
-        final sled = _add(Node()..add(part(roundBox(.06, .8, .56, .02), m.accent, Vector3(.09, 0, 0)))
+        final sled = _add(Node()..add(part(roundBox(.06, .8, .56, .02), m.cover, Vector3(.09, 0, 0)))
           ..add(part(roundBox(.05, .7, .09, .02), m.frame, Vector3(.14, -.34, 0))));
         _updates.add((n) => sled
           ..position = n.feet + Vector3(.0, .02, 0)
@@ -475,7 +516,7 @@ class Trainer {
           ..rotation = axes(Vector3(1, 0, 0), Vector3(0, 0, 1)));
       case 'stepup':
         _box(116, 131, 60, 18, .62, m.pad, 0, .03);
-        _box(117, 129.6, 58, 2, .58, m.accent, 0, .01);
+        _box(117, 129.6, 58, 2, .58, m.cover, 0, .01);
       case 'rdl' || 'curl':
         _load = _add(Node());
         _load2 = _add(Node());
@@ -493,7 +534,7 @@ class Trainer {
         }
         _box(66, 36, 7, 62, .38, m.pad).rotation = axes(Vector3(-.08, 1, 0), Vector3(1, 0, 0));
         _seat(72, 106, 44);
-        final roll = _add(part(lathe([(0, -.2), (.055, -.2), (.06, -.19), (.06, .19), (.055, .2), (0, .2)]), m.accent))..rotation = axes(Vector3(0, 0, 1), Vector3(1, 0, 0));
+        final roll = _add(part(lathe([(0, -.2), (.055, -.2), (.06, -.19), (.06, .19), (.055, .2), (0, .2)]), m.cover))..rotation = axes(Vector3(0, 0, 1), Vector3(1, 0, 0));
         for (final z in [-.23, .23]) {
           _link(m.frame, .02, (n) => (_at((115, 104), z), Vector3(roll.position.x, roll.position.y, z)));
         }
@@ -532,7 +573,7 @@ class Trainer {
         _tube([(66, 124), (66, 147)]);
         _tube([(98, 124), (98, 147)]);
         _tube([(60, 147), (200, 147)]);
-        _box(147, 100, 5, 40, .52, m.accent).rotation = axes(Vector3(.22, 1, 0), Vector3(1, 0, 0));
+        _box(147, 100, 5, 40, .52, m.cover).rotation = axes(Vector3(.22, 1, 0), Vector3(1, 0, 0));
         _tube([(180, 147), (180, 88)], 0, .03);
         _pulley(180, 92);
         _link(m.darkSteel, .006, (n) => (n.hands, _at((180, 92))));
@@ -569,7 +610,7 @@ class Trainer {
         _stack(192);
       case 'calf':
         _box(118, 137, 50, 11, .62, m.pad);
-        _box(119, 135.8, 48, 2, .58, m.accent, 0, .01);
+        _box(119, 135.8, 48, 2, .58, m.cover, 0, .01);
         for (final z in [-.27, .27]) {
           _tube([(142, 137), (142, 66)], z, .02);
         }
@@ -590,7 +631,7 @@ class Trainer {
         }
         between(_add(rod(m.frame, .024)), _at((166, 62), -.33), _at((166, 62), .33));
         _box(160, 50, 9, 16, .4, m.rubber).rotation = axes(Vector3(-.4, 1, 0), Vector3(1, 0, 0));
-        final marks = [for (var i = 0; i < 4; i++) part(roundBox(.05, .006, .5, .002), m.accent)];
+        final marks = [for (var i = 0; i < 4; i++) part(roundBox(.05, .006, .5, .002), m.cover)];
         marks.forEach(deck.add);
         _belt = (s) {
           for (final (i, k) in marks.indexed) {
@@ -620,7 +661,7 @@ class Trainer {
         wheel.rotation = axes(Vector3(0, 0, 1), Vector3(1, 0, 0));
         _spin = wheel;
         for (final right in [false, true]) {
-          final pad = _add(part(roundBox(.34, .04, .13, .015), m.accent));
+          final pad = _add(part(roundBox(.34, .04, .13, .015), m.cover));
           _updates.add((n) => pad.position = (right ? n.footR : n.footL) + Vector3(.045, -.085, 0));
           _link(m.frame, .02, (n) => ((right ? n.footR : n.footL) + Vector3(-.05, -.12, 0), _at((166, 124), right ? -.1 : .1)));
           _link(m.frame, .02, (n) => ((right ? n.handR : n.handL) + Vector3(0, .1, 0), _at((160, 118), right ? -.22 : .22)));

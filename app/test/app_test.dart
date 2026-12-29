@@ -95,6 +95,14 @@ void main() {
     }
   });
 
+  test('labels say what the main muscles do', () {
+    // A squat, a hip hinge and a push-up start by going down, so the muscles lengthen first.
+    for (final id in exercises.keys) {
+      expect(startsDown(id) && holdsStill(id), false, reason: id);
+      expect(startsDown(id), {'goblet', 'rdl', 'pushup'}.contains(id), reason: id);
+    }
+  });
+
   test('the body map counts the last 7 days only', () {
     final s = app.sessions.single;
     expect(weekSets([s], _today)['lats'], 2);

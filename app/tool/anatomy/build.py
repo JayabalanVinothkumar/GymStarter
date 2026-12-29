@@ -121,6 +121,7 @@ for g,l in Q.items():
     if n>CAP.get(g,1e9):
         Q[g]=[(k.simplify_quadric_decimation(face_count=max(24,int(len(k.faces)*CAP[g]/n))),a,b_,c_) for k,a,b_,c_ in l]
 print({g:sum(len(k[0].faces) for k in l) for g,l in Q.items()})
+Q={g:[(k.simplify_quadric_decimation(face_count=max(24,int(len(k.faces)*.72))) if len(k.faces)>200 else k,a,b_,c_) for k,a,b_,c_ in l] for g,l in Q.items()}
 
 # ---------- skin parts: head, hands and what lies underneath ----------
 def cut(m,o,n): return trimesh.intersections.slice_mesh_plane(m,n,o,cap=False)
@@ -168,6 +169,8 @@ def armw(p,top):
 kd=(J['wrist']-J['elbow']);
 def weights(g,p):
     n=len(p);x,y,z=p.T;e=along(p,J['shoulder'],J['elbow'])
+    if g.startswith('skel_'):
+        b=g[5:];return torso(p) if b=='torso' else mix(n,**{b:np.ones(n)})
     if g in('abs','erector','bone'):
         w=torso(p)
         if g=='bone': k=(y<.56)[:,None];w=w*(1-k)+mix(n,thigh=np.full(n,.6),shin=np.full(n,.4))*k
@@ -212,8 +215,13 @@ fs=s[dd>.135];TH0=fs.max()+.002;PALM=pc[1]
 print('hand across',HS,'palm n',PALM,'thumb from',TH0,s.max(),'len',dd.max())
 
 # ---------- fibre direction as texture coordinates, in metres ----------
-def uvs(k,fan,mean,axis):
+ROUND=dict(quads=('hip','knee'),hams=('hip','knee'),adductor=('hip','knee'),calves=('knee','ankle'),shins=('knee','ankle'),biceps=('shoulder','elbow'),triceps=('shoulder','elbow'),forearm=('elbow','wrist'))
+def uvs(k,fan,mean,axis,g=''):
     p=k.vertices
+    if g=='abs': return np.stack([p[:,0],p[:,1]],-1)
+    if g in ROUND: # lines run along the limb
+        a,b=(J[x] for x in ROUND[g]);d=(b-a)/np.linalg.norm(b-a);q=p-a;h=q@d;q=q-h[:,None]*d;e=np.cross(d,[0,0,1.]);e/=np.linalg.norm(e)
+        t=np.arctan2(q@e,q@np.cross(d,e));m0=np.angle(np.exp(1j*t).mean());return np.stack([np.angle(np.exp(1j*(t-m0)))*.055,h],-1)
     if fan is not None:
         q=np.array(fan);dx=np.hypot(p[:,0]-q[0],(p[:,2]-mean[2])*.6)*np.sign(p[:,0]-q[0]);a=np.arctan2(p[:,0]-q[0]+(p[:,2]+.02)*.35,p[:,1]-q[1])
         # keep the seam away from the muscle
@@ -224,12 +232,22 @@ parts=[]  # group,verts,faces,uv,weights
 for g,l in Q.items():
     for k,fan,mean,axis in l:
         if LOW and len(k.faces)>60: k=k.simplify_quadric_decimation(face_count=max(40,int(len(k.faces)*.2)))
-        k.merge_vertices();parts.append([g,k,uvs(k,fan,mean,axis)])
+        k.merge_vertices();parts.append([g,k,uvs(k,fan,mean,axis,g)])
 if LOW: head,hand,core=[k.simplify_quadric_decimation(face_count=n) for k,n in((head,900),(hand,500),(core,1200))]
 for g,k in(('head',head),('hand',hand),('core',core)): parts.append([g,k,np.zeros((len(k.vertices),2))])
-world=trimesh.util.concatenate([k for _,k,_ in parts]+[flip(k) for g,k,_ in parts if g not in('head','core')])
+# The skeleton, shown when one muscle is looked at alone. Only the left half of the middle bones, the mirror adds the rest.
+if not LOW:
+    half=lambda m:m.submesh([np.where(m.triangles_center[:,0]>-.0005)[0]],append=True,repair=False)
+    def bones(names,n,mid=False):
+        m=trimesh.util.concatenate([raw(x) for x in names]);m=half(m) if mid else m;h=seen(m,m,60);m=m.submesh([np.where(h>=2)[0]],append=True,repair=False);m.merge_vertices()
+        return m.simplify_quadric_decimation(face_count=n) if len(m.faces)>n else m
+    SK=[('torso',bones(['ribs_l'],3600)),('torso',bones(['sternum'],300,True)),('torso',bones(['spine_lumbar','spine_thoracic'],2600,True)),('neck',bones(['spine_cervical'],500,True)),('pelvis',bones(['pelvis'],1700,True)),
+        ('clav',bones(['scapula_l','clavicle_l'],1300)),('uarm',bones(['humerus_l'],700)),('farm',bones(['forearm_l'],900)),('thigh',bones(['femur_l','patella_l'],1000)),('shin',bones(['lower_leg_l'],900))]
+    for b,k in SK: parts.append(['skel_'+b,k,np.zeros((len(k.vertices),2))])
+world=trimesh.util.concatenate([k for g,k,_ in parts if g[:4]!='skel']+[flip(k) for g,k,_ in parts if g not in('head','core') and g[:4]!='skel'])
+bony=trimesh.util.concatenate([k for g,k,_ in parts if g[:4]=='skel']) if not LOW else world
 D=sphere(160)
-def ao(v,n):
+def ao(v,n,world=world):
     o=v+n*.0012;acc=np.zeros(len(v));tot=np.zeros(len(v))
     for d in D:
         cs=n@d;f=cs>.05
@@ -240,16 +258,21 @@ def ao(v,n):
     return acc/np.maximum(tot,1e-6)
 out={};S=1.045
 MIR=[bi[b[:-2]+'_r'] if b.endswith('_l') else bi[b[:-2]+'_l'] if b.endswith('_r') else i for i,b in enumerate(BL)]
+FLAT=('traps','lats','abs','obliques','serratus','upperback','erector')
+def swell(g,v,n): # how a muscle thickens when it contracts: most in the middle, not at all at its ends
+    if g in('head','hand','core','bone') or g[:4]=='skel': return np.zeros_like(v)
+    a=np.linalg.svd(v-v.mean(0),full_matrices=False)[2][0];l=v@a;L=np.ptp(l);u=(l-l.min())/max(L,1e-6)
+    return n*(np.sin(np.pi*np.clip(u,0,1))**1.6*min(.006 if g in FLAT else .013,L*.055))[:,None]
 def toapp(v): return np.stack([v[:,2],v[:,1],-v[:,0]],-1)
 for g,k,uv in parts:
-    v=np.array(k.vertices);n=np.array(k.vertex_normals);n=np.nan_to_num(n);w=weights(g,v);col=ao(v,n)
+    v=np.array(k.vertices);n=np.array(k.vertex_normals);n=np.nan_to_num(n);w=weights(g,v);col=ao(v,n,bony if g[:4]=='skel' else world);sw=swell(g,v,n);g='skel' if g[:4]=='skel' else g
     if g=='core':
         r=v[:,0]<0;w[r]=w[r][:,MIR]
     f=np.array(k.faces)
-    def add(v,n,w,f):
-        o=out.setdefault(g,dict(v=[],n=[],w=[],f=[],uv=[],c=[],k=0));o['v'].append(toapp(v)*S);o['n'].append(toapp(n));o['w'].append(w);o['f'].append(f+o['k']);o['uv'].append(uv);o['c'].append(col);o['k']+=len(v)
-    add(v,n,w,f)
-    if g not in('head','core'): add(v*[-1,1,1],n*[-1,1,1],w[:,MIR],f[:,::-1])
+    def add(v,n,w,f,sw):
+        o=out.setdefault(g,dict(v=[],n=[],w=[],s=[],f=[],uv=[],c=[],k=0));o['v'].append(toapp(v)*S);o['n'].append(toapp(n));o['w'].append(w);o['s'].append(toapp(sw)*S);o['f'].append(f+o['k']);o['uv'].append(uv);o['c'].append(col);o['k']+=len(v)
+    add(v,n,w,f,sw)
+    if g not in('head','core'): add(v*[-1,1,1],n*[-1,1,1],w[:,MIR],f[:,::-1],sw*[-1,1,1])
 
 # ---------- write the file ----------
 A=lambda *k:toapp(np.array([J[x] if isinstance(x,str) else x for x in k]))*S
@@ -279,7 +302,7 @@ for i,b in enumerate(BL):
 ib=addv(np.array([np.linalg.inv(R[b]).T for b in BL],np.float32).reshape(-1,16),'MAT4',5126)
 stats={}
 for g,o in out.items():
-    v,n,w,uv,cc,f=[np.concatenate(o[x]) for x in('v','n','w','uv','c','f')]
+    v,n,w,uv,cc,f,sw=[np.concatenate(o[x]) for x in('v','n','w','uv','c','f','s')]
     ix=np.argsort(-w,1)[:,:4];ww=np.take_along_axis(w,ix,1);ww/=ww.sum(1,keepdims=True)
     wb=np.floor(ww*255+.5).astype(int);wb[:,0]+=255-wb.sum(1);ix=np.where(wb==0,0,ix)
     col=np.full((len(v),4),255,np.uint8);col[:,:3]=np.round(255*(.22+.78*np.clip(cc,0,1)**1.25))[:,None]
@@ -288,8 +311,14 @@ for g,o in out.items():
     big=len(v)>65535
     fi=addv(f.astype(np.uint32 if big else np.uint16).ravel(),'SCALAR',5125 if big else 5123,34963)
     mats.append({'name':g,'pbrMetallicRoughness':{'baseColorFactor':[.42,.30,.28,1] if g=='core' else [.8,.76,.74,1],'metallicFactor':0,'roughnessFactor':.55},'doubleSided':g not in('head','hand','core')})
-    meshes.append({'name':g,'primitives':[{'attributes':at,'indices':fi,'material':len(mats)-1}]})
-    nodes.append({'name':'m_'+g,'mesh':len(meshes)-1,'skin':0});nodes[0]['children'].append(len(nodes)-1);total+=len(f);stats[g]=(len(v),len(f))
+    # Two shapes to blend in: 'ink' grows the part by 1 mm for the drawn outline, 'swell' contracts the muscle.
+    tg=[{'POSITION':addv((nn*.001).astype(np.float32),'VEC3',5126,34962,True)}];tn=['ink']
+    if np.abs(sw).max()>1e-5: tg.append({'POSITION':addv(sw.astype(np.float32),'VEC3',5126,34962,True)});tn.append('swell')
+    back=addv(f[:,::-1].astype(np.uint32 if big else np.uint16).ravel(),'SCALAR',5125 if big else 5123,34963) # inside out, so only the rim shows
+    for pre,ind in(('m_',fi),('i_',back)):
+        if pre=='i_' and LOW and g in('neck','hipflexor','bone'): continue
+        meshes.append({'name':pre+g,'primitives':[{'attributes':at,'indices':ind,'material':len(mats)-1,'targets':tg}],'weights':[0]*len(tg),'extras':{'targetNames':tn}})
+        nodes.append({'name':pre+g,'mesh':len(meshes)-1,'skin':0});nodes[0]['children'].append(len(nodes)-1);total+=len(f);stats[g]=(len(v),len(f))
 g=dict(asset={'version':'2.0','generator':'First Rep anatomy build','copyright':'Muscles: BodyParts3D, (c) The Database Center for Life Science, CC BY 4.0; adapted by open-anatomy-3d and First Rep, CC BY 4.0'},scene=0,scenes=[{'nodes':[0]}],nodes=nodes,meshes=meshes,materials=mats,skins=[{'joints':list(range(1,len(BL)+1)),'inverseBindMatrices':ib}],accessors=acc,bufferViews=views,buffers=[{'byteLength':0}])
 while len(buf)%4:buf.append(0)
 g['buffers'][0]['byteLength']=len(buf);js=json.dumps(g,separators=(',',':')).encode();js+=b' '*(-len(js)%4)

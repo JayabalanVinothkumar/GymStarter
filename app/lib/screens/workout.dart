@@ -33,6 +33,7 @@ class WorkoutPage extends StatefulWidget {
 
 class _WorkoutPageState extends State<WorkoutPage> {
   StageShow? _show;
+  final _phase = ValueNotifier<Phase?>(null);
   Spot _spot = Spot.move;
   int? _editing; // a finished set opened again
   Timer? _timer;
@@ -47,6 +48,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
   @override
   void dispose() {
     _timer?.cancel();
+    _phase.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -229,6 +231,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
             Positioned.fill(
               child: ShowView(
                 () => _show = StageShow(id, step: step, weight: set?.w ?? it.load.w)
+                  ..phase = _phase
                   ..restLeft = (() => app.live?.rest == null ? 0 : math.max(0, (app.live!.rest! - _now) / 1000))
                   ..spot = resting ? Spot.rest : Spot.move,
                 key: ValueKey('$i$id'),
@@ -239,6 +242,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
                 },
               ),
             ),
+            if (_spot == Spot.move && !resting) Positioned(left: 20, top: 8, child: PhaseLabel(_phase)),
             if (resting)
               Positioned(
                 left: 20,

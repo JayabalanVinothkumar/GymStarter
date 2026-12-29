@@ -25,6 +25,9 @@ PhysicallyBasedMaterial paint(Color c, {double metal = 0, double rough = .5}) =>
   ..metallicFactor = metal
   ..roughnessFactor = rough;
 
+/// A colour without light on it, as in a drawing.
+UnlitMaterial flat(Color c) => UnlitMaterial()..setBaseColor(c.toRgba());
+
 /// One set of materials per scene. Nodes share them, which keeps drawing cheap.
 class Mats {
   final steel = paint(const Color(0xFFC9CED2), metal: 1, rough: .32);
@@ -33,10 +36,45 @@ class Mats {
   final pad = paint(const Color(0xFF2B2F33), rough: .7);
   final frame = paint(const Color(0xFFECEFF0), rough: .38);
   final accent = paint(accentColor, rough: .42);
+  final cover = paint(const Color(0xFFB4BABD), rough: .6);
   final chalk = paint(const Color(0xFFE4E7E8), rough: .6);
 }
 
 // ---------- shapes ----------
+final _shapes = Expando<_Tris>();
+final _rims = <(Geometry, int, int), MeshGeometry>{};
+final _ink = flat(const Color(0xFF26282B));
+
+/// Draws a dark edge around every part under [n], like the lines of a drawing: a slightly larger copy, inside out.
+void outline(Node n) {
+  const d = .0032;
+  for (final c in [...n.children]) {
+    outline(c);
+  }
+  final m = n.mesh, g = m?.primitives.first.geometry, t = g == null ? null : _shapes[g];
+  if (m == null || t == null) return;
+  final s = n.scale;
+  final rim = _rims[(g!, (s.x * 1000).round(), (s.z * 1000).round())] ??= () {
+    // Edges are crisp, so corners share a place but not a direction. Grow along the sum.
+    final sum = <(int, int, int), Vector3>{};
+    (int, int, int) key(int k) => ((t.p[k * 3] * 1e4).round(), (t.p[k * 3 + 1] * 1e4).round(), (t.p[k * 3 + 2] * 1e4).round());
+    final count = t.p.length ~/ 3;
+    for (var k = 0; k < count; k++) {
+      (sum[key(k)] ??= Vector3.zero()).add(Vector3(t.n[k * 3], t.n[k * 3 + 1], t.n[k * 3 + 2]));
+    }
+    final p = Float32List(count * 3);
+    for (var k = 0; k < count; k++) {
+      final q = sum[key(k)]!.normalized();
+      p
+        ..[k * 3] = t.p[k * 3] + q.x * d / s.x
+        ..[k * 3 + 1] = t.p[k * 3 + 1] + q.y * d / s.y
+        ..[k * 3 + 2] = t.p[k * 3 + 2] + q.z * d / s.z;
+    }
+    return MeshGeometry.fromArrays(positions: p, normals: Float32List.fromList(t.n), indices: t.i.reversed.toList());
+  }();
+  n.add(Node(mesh: Mesh(rim, _ink))..shadowCastingMode = ShadowCastingMode.off);
+}
+
 class _Tris {
   final p = <double>[], n = <double>[];
   final i = <int>[];
@@ -54,11 +92,11 @@ class _Tris {
     i.addAll(face.dot(at(n, a) + at(n, b) + at(n, c)) >= 0 ? [a, b, c] : [a, c, b]);
   }
 
-  MeshGeometry build() => MeshGeometry.fromArrays(
-    positions: Float32List.fromList(p),
-    normals: Float32List.fromList(n),
-    indices: i,
-  );
+  MeshGeometry build() {
+    final g = MeshGeometry.fromArrays(positions: Float32List.fromList(p), normals: Float32List.fromList(n), indices: i);
+    _shapes[g] = this;
+    return g;
+  }
 }
 
 /// A box with rounded edges.
@@ -180,7 +218,7 @@ MeshGeometry skin(List<Ring> rings, {double a0 = -math.pi, double a1 = math.pi, 
 }
 
 // ---------- nodes ----------
-Node part(MeshGeometry g, PhysicallyBasedMaterial m, [Vector3? at]) => Node(mesh: Mesh(g, m))..position = at ?? Vector3.zero();
+Node part(MeshGeometry g, Material m, [Vector3? at]) => Node(mesh: Mesh(g, m))..position = at ?? Vector3.zero();
 
 final _rodGeo = Expando<MeshGeometry>();
 
@@ -267,10 +305,59 @@ Scene studio({double shadowRange = 9}) {
     shadowFilter: DirectionalShadowFilter.bilinearPcf,
     shadowNormalBias: .05,
   );
+  s.antiAliasingMode = AntiAliasingMode.msaa; // thin ink lines need smooth edges
   s.renderQuality
-    ..minRenderScale = .7
+    ..minRenderScale = .8
     ..adaptive = true; // fewer pixels on slower phones, so it stays smooth
   return s;
+}
+
+/// The colours for a muscle getting shorter and longer.
+const shortenColor = Color(0xFFCF3F38), lengthenColor = Color(0xFF4C6FB5);
+
+/// A flat arrow with an ink edge along [way], seen from the side.
+Node arrow(List<Vector3> way, Color color) {
+  const w = .021, head = .062, tip = .11;
+  // Short moves still get an arrow you can read.
+  final span = (way.last - way.first).length, mid = (way.first + way.last) * .5;
+  if (span < .3) way = [for (final p in way) mid + (p - mid) * (.3 / span)];
+  final total = [for (var i = 1; i < way.length; i++) (way[i] - way[i - 1]).length].fold(0.0, (a, b) => a + b);
+  Node shape(double grow, double z, Material m) {
+    final p = <double>[], n = <double>[], ix = <int>[];
+    void v(Vector3 a) {
+      p.addAll([a.x, a.y, a.z + z]);
+      n.addAll([0, 0, 1]);
+    }
+
+    var gone = 0.0, end = way.first, dir = (way[1] - way[0]).normalized();
+    final stop = math.max(total - tip, total * .35);
+    for (var i = 0; i < way.length; i++) {
+      final a = way[math.max(0, i - 1)], b = way[math.min(way.length - 1, i + 1)];
+      if (i > 0) gone += (way[i] - way[i - 1]).length;
+      if (gone > stop && i > 1) break;
+      dir = (b - a).normalized();
+      final s = Vector3(-dir.y, dir.x, 0) * (w * (.35 + .65 * gone / total) + grow);
+      end = way[i];
+      final at = i == 0 ? end - dir * grow : end;
+      v(at - s);
+      v(at + s);
+      final k = p.length ~/ 3 - 4;
+      if (k >= 0) ix.addAll([k, k + 1, k + 3, k, k + 3, k + 2]);
+    }
+    dir = (way.last - end).normalized();
+    final s = Vector3(-dir.y, dir.x, 0) * (head + grow * 1.9), k = p.length ~/ 3;
+    v(end - dir * grow - s);
+    v(end - dir * grow + s);
+    v(way.last + dir * grow * 2.2);
+    ix.addAll([k, k + 1, k + 2]);
+    return part(MeshGeometry.fromArrays(positions: Float32List.fromList(p), normals: Float32List.fromList(n), indices: ix), m)..shadowCastingMode = ShadowCastingMode.off;
+  }
+
+  final fill = flat(color)..doubleSided = true;
+  return Node()
+    ..add(shape(.007, 0, flat(const Color(0xFF26282B))..doubleSided = true))
+    ..add(shape(0, .004, fill))
+    ..add(shape(0, -.004, fill));
 }
 
 /// A floor you only see by the shadow on it.

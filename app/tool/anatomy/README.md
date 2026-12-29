@@ -8,7 +8,7 @@ Anatomy: BodyParts3D, © The Database Center for Life Science, licensed under CC
 The licence allows changes and any use, as long as this credit stays. The app shows it at the end of Learn. Licence page: https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html
 
 ## What was changed
-Fewer faces, muscles grouped by what an exercise trains, the left side mirrored to the right, bones to move it, shoes, a simple head and hands. The latissimus is missing in the data and was shaped by hand. It is made for showing exercises, not for medical use.
+Fewer faces, muscles grouped by what an exercise trains, the left side mirrored to the right, bones to move it, shoes, a simple head and hands. The latissimus is missing in the data and was shaped by hand. Every part has an inside-out copy (`i_`) that is drawn slightly larger as the ink line, and two shapes to blend in: `ink` (line thickness) and `swell` (the contracted muscle). `skel` is the skeleton shown behind a single muscle. It is made for showing exercises, not for medical use.
 
 ## Build it again
 ```

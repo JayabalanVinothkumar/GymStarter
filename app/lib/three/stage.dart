@@ -2,6 +2,9 @@
 library;
 
 import 'dart:math' as math;
+import 'dart:ui' show Color;
+
+import 'package:flutter/foundation.dart' show ValueNotifier;
 
 import '../muscles.dart';
 import 'kit.dart';
@@ -9,6 +12,9 @@ import 'trainer.dart';
 import 'view.dart';
 
 enum Spot { move, weight, rest }
+
+/// What the working muscles do.
+enum Phase { shorten, lengthen, hold }
 
 class StageShow extends Show {
   StageShow(this.id, {this.step = 1, double weight = 0, this.onWeight}) : _weight = weight;
@@ -56,6 +62,16 @@ class StageShow extends Show {
   /// Looks at the standing body from behind.
   bool back = false;
 
+  /// How fast the rep plays. 1 is a normal, controlled rep.
+  double speed = 1;
+
+  /// What the working muscles do right now, for the label on the page.
+  ValueNotifier<Phase?> phase = ValueNotifier(null);
+
+  /// The start of the rep as a pale shape behind the trainer, and an arrow for each direction.
+  Trainer? _ghost;
+  Node? _shorten, _lengthen;
+
   Shot? _cam;
   final _rack = Node(), _bells = <int, Node>{};
   late final Node _coin;
@@ -85,7 +101,44 @@ class StageShow extends Show {
     _coin = Node()..add(plate(mats, .5, .1, bright: true)..rotation = axes(v3(0, 0, 1), v3(1, 0, 0)));
     _coin.position = v3(-7, .5, 0);
     if (id != 'stand') scene.add(_coin);
+    if (id != 'stand' && !close && !trainer.cyclic) _buildGuides();
     tick(0, 0);
+  }
+
+  void _buildGuides() {
+    _ghost = Trainer(mats, id, far: true, ghost: dark ? const Color(0xFF565D62) : const Color(0xFFD3D8DA));
+    scene.add(_ghost!.root);
+    if (trainer.holds) return;
+    final way = trainer.path();
+    if ((way.last - way.first).length < .09) return;
+    // Beside the path: above it, or in front of it when it goes up and down.
+    final along = (way.last - way.first).normalized();
+    var side = Vector3(-along.y, along.x, 0);
+    if (along.y.abs() < .5 ? side.y < 0 : side.x < 0) side = -side;
+    final line = [for (final p in way) p + side * .2 + v3(0, 0, .06)], back = line.reversed.toList();
+    _shorten = arrow(trainer.goesDownFirst ? back : line, shortenColor);
+    _lengthen = arrow(trainer.goesDownFirst ? line : back, lengthenColor);
+    scene
+      ..add(_shorten!)
+      ..add(_lengthen!);
+  }
+
+  /// Keeps the pale shape behind everything without moving it on the screen: it grows away from the camera.
+  void _placeGuides() {
+    final on = spot == Spot.move && focus == null;
+    _ghost?.root.visible = on;
+    _shorten?.visible = on && phase.value == Phase.shorten;
+    _lengthen?.visible = on && phase.value == Phase.lengthen;
+    if (_ghost == null || !on) return;
+    const k = 1.45;
+    final eye = shot.camera(aspect).position;
+    void grow(Node? n, double k) => n
+      ?..position = eye * (1 - k)
+      ..scale = Vector3.all(k);
+    grow(_ghost!.root, k);
+    // The arrows shrink towards the camera, so nothing covers them.
+    grow(_shorten, .5);
+    grow(_lengthen, .5);
   }
 
   @override
@@ -111,14 +164,18 @@ class StageShow extends Show {
 
   @override
   void tick(double time, double dt) {
+    final was = at;
     if (scrub != null) {
       at = scrub!;
     } else if (still) {
       at = .85;
     } else if (playing && spot == Spot.move) {
-      _phase = (_phase + dt) % 4.4;
+      _phase = (_phase + dt * speed) % 4.4;
       at = trainer.cyclic
           ? .5 - .5 * math.cos(_phase / 4.4 * 8 * math.pi)
+          // Lengthening takes longer than shortening, whichever comes first.
+          : trainer.goesDownFirst
+          ? (_phase < 2 ? smooth(_phase / 2) : _phase < 2.4 ? 1 : _phase < 3.6 ? 1 - smooth((_phase - 2.4) / 1.2) : 0)
           : _phase < 1.2
           ? smooth(_phase / 1.2)
           : _phase < 1.8
@@ -128,6 +185,13 @@ class StageShow extends Show {
           : 0;
     }
     if (spot == Spot.weight) at = damp(at, 0, 8, dt);
+    if (dt > 0 && id != 'stand' && !trainer.cyclic) {
+      if (trainer.holds) {
+        phase.value = Phase.hold;
+      } else if (at != was || phase.value == null) {
+        phase.value = (at >= was) != trainer.goesDownFirst ? Phase.shorten : Phase.lengthen;
+      }
+    }
     trainer
       ..focus = spot == Spot.move ? focus : null
       ..pose(at);
@@ -146,6 +210,9 @@ class StageShow extends Show {
 
     final goal = _goal();
     _cam = _cam == null || still ? goal : _cam!.mix(goal, 1 - math.exp(-5.5 * dt));
+    // Lines look equally thick from near and far: about two thirds of a point on the screen.
+    trainer.body.line = (660 * _cam!.dist * (aspect < 1 ? 1 / aspect : 1) * .56 / height).clamp(1.2, 5);
+    _placeGuides();
   }
 
   void _placeBells() {

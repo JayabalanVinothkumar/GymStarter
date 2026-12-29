@@ -50,7 +50,7 @@ class _MusclesWorkedState extends State<MusclesWorked> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text('Tap a muscle to see it on the body.', style: context.small),
+      Text('Tap a muscle to see it on the bones.', style: context.small),
       gap(8),
       Rows([
         for (final (k, l) in workOf(widget.id))

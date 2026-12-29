@@ -39,6 +39,10 @@ abstract class Show {
   /// True when the phone asks for less movement.
   bool still = false;
 
+  /// Whether the page is dark, and how wide the view is for its height. Set before every frame.
+  bool dark = false;
+  double aspect = 1, height = 400;
+
   /// Builds the nodes, after the engine is ready.
   void build();
 
@@ -92,7 +96,10 @@ class _ShowViewState extends State<ShowView> {
 
   void _start() {
     try {
-      _show = widget.create()..build();
+      _show = widget.create();
+      _show!
+        ..dark = Theme.of(context).brightness == Brightness.dark
+        ..build();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) widget.onReady?.call(_show!);
       });
@@ -125,10 +132,13 @@ class _ShowViewState extends State<ShowView> {
           child: SceneView(
             s.scene,
             pixelRatio: math.min(MediaQuery.devicePixelRatioOf(context), 2),
-            cameraBuilder: (_) => s.shot.camera(box.maxWidth / box.maxHeight),
+            cameraBuilder: (_) => s.shot.camera(s.aspect),
             onTick: (_, dt) {
               final d = math.min(dt, .1);
               _time += d;
+              s
+                ..aspect = box.maxWidth / box.maxHeight
+                ..height = box.maxHeight;
               s.tick(_time, d);
             },
           ),

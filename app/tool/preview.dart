@@ -26,6 +26,7 @@ class Dev extends StatelessWidget {
         'gym' => GymShow(int.parse(q['step'] ?? '0')),
         _ => StageShow(q['ex'] ?? 'row', step: double.parse(q['s'] ?? '5'), weight: double.parse(q['w'] ?? '20'))
           ..scrub = q['t'] == null ? null : double.parse(q['t']!)
+          ..speed = double.parse(q['speed'] ?? '1')
           ..close = q['bg'] != null
           ..focus = q['m']
           ..back = q['back'] != null

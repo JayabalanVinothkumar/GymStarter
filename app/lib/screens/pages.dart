@@ -10,6 +10,7 @@ import '../state.dart';
 import '../theme.dart';
 import '../three/barbell.dart';
 import '../three/gym.dart';
+import '../three/kit.dart' show lengthenColor, shortenColor;
 import '../three/stage.dart';
 import '../three/view.dart';
 import '../words.dart';
@@ -42,6 +43,7 @@ class MoveStage extends StatefulWidget {
 }
 
 class _MoveStageState extends State<MoveStage> {
+  final _phase = ValueNotifier<Phase?>(null);
   StageShow? _show;
   void _focus() => _show?.focus = widget.focus!.value;
 
@@ -54,6 +56,7 @@ class _MoveStageState extends State<MoveStage> {
   @override
   void dispose() {
     widget.focus?.removeListener(_focus);
+    _phase.dispose();
     super.dispose();
   }
 
@@ -62,10 +65,45 @@ class _MoveStageState extends State<MoveStage> {
     children: [
       SizedBox(
         height: widget.height,
-        child: ShowView(() => _show = StageShow(widget.id), key: ValueKey(widget.id), label: 'A 3D trainer showing ${exercises[widget.id]?['n'] ?? cardioMachines[widget.id]?['n']}'),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: ShowView(() => _show = StageShow(widget.id)..phase = _phase, key: ValueKey(widget.id), label: 'A 3D trainer showing ${exercises[widget.id]?['n'] ?? cardioMachines[widget.id]?['n']}'),
+            ),
+            Positioned(left: 20, bottom: 4, child: PhaseLabel(_phase)),
+          ],
+        ),
       ),
       if (widget.slider) Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: RepSlider(() => _show)),
     ],
+  );
+}
+
+/// Says what the working muscles do right now, in the colour of the arrow.
+class PhaseLabel extends StatelessWidget {
+  const PhaseLabel(this.phase, {super.key});
+  final ValueNotifier<Phase?> phase;
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: ExcludeSemantics(
+      child: ValueListenableBuilder(
+        valueListenable: phase,
+        builder: (context, v, _) => v == null
+            ? const SizedBox.shrink()
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(color: v == Phase.lengthen ? lengthenColor : shortenColor, shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(switch (v) { Phase.shorten => 'Muscles contract', Phase.lengthen => 'Muscles lengthen, go slowly', Phase.hold => 'Muscles hold still' }, style: context.small.copyWith(color: context.tone.ink)),
+                ],
+              ),
+      ),
+    ),
   );
 }
 
@@ -79,6 +117,7 @@ class RepSlider extends StatefulWidget {
 
 class _RepSliderState extends State<RepSlider> {
   double? _v;
+  bool _slow = false;
   @override
   Widget build(BuildContext context) => Row(
     children: [
@@ -112,8 +151,23 @@ class _RepSliderState extends State<RepSlider> {
           ),
         ),
       ),
-      Text(_v == null ? 'Slide the rep' : _v! > .9 ? 'Hold' : 'Go slowly', style: context.small),
-      const SizedBox(width: 20),
+      Press(
+        label: 'Slow motion',
+        checked: _slow,
+        onTap: () => setState(() {
+          _slow = !_slow;
+          widget.show()?.speed = _slow ? .35 : 1;
+          if (_v != null) widget.show()?.scrub = _v = null; // play again, so the change shows
+        }),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          constraints: const BoxConstraints(minHeight: 44, minWidth: 64),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: _slow ? accent : context.tone.card, borderRadius: BorderRadius.circular(14)),
+          child: Text('Slow', style: context.h3.copyWith(fontSize: 15, color: _slow ? onAccent : null)),
+        ),
+      ),
+      const SizedBox(width: 16),
     ],
   );
 }
