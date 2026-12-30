@@ -13,6 +13,8 @@ import '../muscles.dart';
 import 'figure.dart';
 import 'kit.dart';
 
+part 'moves.dart';
+
 typedef P2 = (double, double);
 
 /// A pose seen from the side, on a 100-to-the-metre style grid with the floor at y 149.
@@ -39,6 +41,9 @@ class _Move {
     this.view = .62,
     this.zoom = 1,
     this.look = .92,
+    this.tip,
+    this.footZ2,
+    this.rise = 0,
   });
   final _Pose a, b;
 
@@ -56,6 +61,15 @@ class _Move {
   /// How far the elbows point outwards, in degrees.
   final double flare;
 
+  /// The feet at the end, when they move apart or together.
+  final double? footZ2;
+
+  /// The way the toes point, in degrees: near foot at the start and the end, then the far foot.
+  final List<double>? tip;
+
+  /// How far the shoulders lift, in metres.
+  final double rise;
+
   /// Camera: start angle, distance and height of the point it looks at.
   final double view, zoom, look;
 }
@@ -70,7 +84,7 @@ const _hold = <String, (double, double)>{
 };
 
 /// Where the hands stay on something fixed. Elsewhere they move with the shoulders.
-const _fixedHands = {'pushup', 'bike', 'calf', 'balance', 'legpress', 'legcurl', 'plank', 'bridge'};
+const _fixedHands = {..._fixedMore, 'pushup', 'bike', 'calf', 'balance', 'legpress', 'legcurl', 'plank', 'bridge'};
 
 const _moves = <String, _Move>{
   'stand': _Move(
@@ -187,12 +201,16 @@ const _moves = <String, _Move>{
 };
 
 /// Moves that go down first: the working muscles are longest at the end and contract on the way back.
-bool startsDown(String id) => const {'goblet', 'rdl', 'pushup'}.contains(id);
+bool startsDown(String id) => const {'goblet', 'rdl', 'pushup', ..._downMore}.contains(id);
 
 /// Moves where the working muscles keep their length and hold the body still.
-bool holdsStill(String id) => const {'plank', 'deadbug', 'balance'}.contains(id);
+bool holdsStill(String id) => const {'plank', 'deadbug', 'balance', 'wallsit', 'birddog'}.contains(id);
 
-bool hasMove(String id) => _moves.containsKey(id);
+_Move? _moveOf(String id) => _moves[id] ?? _more[id];
+/// Whether the weight can be picked in 3D, from a stack or a rack. A barbell is loaded with the buttons.
+bool canLift(String id) => !const {'bbsquat', 'bbbench', 'deadlift', 'ohp', 'bbrow', 'hipthrust', 'bbcurl', 'cablefly'}.contains(id);
+
+bool hasMove(String id) => _moveOf(id) != null;
 
 const _u = 1 / 70;
 double _x(double x) => (x - 118) * _u;
@@ -212,7 +230,7 @@ typedef _Update = void Function(_Now n);
 
 class Trainer {
   /// [far] draws a lighter body, for people in the distance. [ghost] draws only the body, in one colour.
-  Trainer(this.m, this.id, {Who who = Who.man, bool far = false, Color? ghost}) : _mv = _moves[id]!, _body = Body(who, far: far, ghost: ghost), _ghost = ghost != null {
+  Trainer(this.m, this.id, {Who who = Who.man, bool far = false, Color? ghost}) : _mv = _moveOf(id)!, _body = Body(who, far: far, ghost: ghost), _ghost = ghost != null {
     root
       ..add(_body.root)
       ..add(_gear);
@@ -227,7 +245,16 @@ class Trainer {
   Anatomy? _bare;
 
   /// The figure on show: the sculpted body, or the bones while one muscle is looked at.
-  Figure get body => focus != null && _bare != null ? _bare! : _body;
+  Figure get body => (focus != null || muscleLook) && _bare != null ? _bare! : _body;
+
+  /// Shows all the muscles instead of the dressed body, as soon as they are loaded.
+  bool get muscleLook => _muscleLook;
+  bool _muscleLook = false;
+  set muscleLook(bool v) {
+    if (v == _muscleLook) return;
+    _muscleLook = v;
+    if (v && _bare == null) unawaited(Anatomy.load().catchError((Object _) {}));
+  }
 
   /// Muscles by level. Set it to colour the body by something else than the exercise.
   late Map<String, double> tones = {for (final e in (work[id] ?? const <String, int>{}).entries) e.key: e.value.toDouble()};
@@ -252,7 +279,7 @@ class Trainer {
   double get look => _mv.look;
 
   /// Machines are wide, so the camera aims between the trainer and the stack.
-  double get pan => stack == null ? 0 : .42;
+  double get pan => stack == null ? 0 : stack!.root.position.x < 0 ? -.42 : .42;
 
   // ---------- body ----------
   final _shoes = [Node(), Node()]; // for the bones only, the sculpted body has its own
@@ -272,7 +299,8 @@ class Trainer {
 
   /// Puts everything where it is at [t], from 0 (start) to 1 (end of the effort).
   void pose(double t) {
-    if (focus != null && _bare == null && Anatomy.ready) _buildBare();
+    if ((focus != null || muscleLook) && _bare == null && Anatomy.ready) _buildBare();
+    _bare?.whole = focus == null;
     final body = this.body, z0 = body.size, bare = identical(body, _bare);
     _body.root.visible = !bare;
     _bare?.root.visible = bare;
@@ -303,8 +331,8 @@ class Trainer {
     final shift = chest - (drawn - upN * .035);
     if (_fixedHands.contains(id)) shift.setFrom(_mv.elbowAt == null && id != 'bridge' ? Vector3.zero() : Vector3(shift.x, 0, 0));
 
-    final lying = a.head != null, headUp = id == 'plank' ? (upN - front * .1).normalized() : lying ? Vector3(-1, .06, 0).normalized() : (upN * .75 + Vector3(0, .25, 0)).normalized();
-    final headFront = id == 'plank' ? front : lying ? Vector3(.06, 1, 0) : front + Vector3(.35, 0, 0), neckUp = (upN + headUp).normalized();
+    final lying = a.head != null, headUp = id == 'plank' ? (upN - front * .1).normalized() : id == 'crunch' ? (upN + Vector3(.25 * t, .1 * t, 0)).normalized() : lying ? Vector3(-1, .06, 0).normalized() : (upN * .75 + Vector3(0, .25, 0)).normalized();
+    final headFront = id == 'plank' ? front : lying ? (id == 'crunch' ? front + Vector3(.3 * t, 0, 0) : Vector3(.06, 1, 0)) : front + Vector3(.35, 0, 0), neckUp = (upN + headUp).normalized();
     final neck = chest + upN * z0.neckUp + front * z0.neckFront, neckFront = Vector3(neckUp.y, -neckUp.x, 0);
     body
       ..bone('neck', neck, neckUp, neckFront)
@@ -313,18 +341,18 @@ class Trainer {
     final f2 = _mv.foot2 == null ? f : _mix(_mv.foot2!.$1, _mv.foot2!.$2, t);
     final w2 = _mv.hand2 == null ? w : _mix(_mv.hand2!.$1, _mv.hand2!.$2, t);
     final hz = lerp(_mv.handZ.$1, _mv.handZ.$2, t), n = _now..t = t;
-    final (roll, fist) = _hold[id] ?? (90.0, 1.0);
+    final (roll, fist) = _hold[id] ?? _holdMore[id] ?? (90.0, 1.0);
     // The model's left side is at negative z.
     for (final (i, z) in const [1.0, -1.0].indexed) {
       final ft = i == 0 ? f : f2, hd = i == 0 ? w : w2, side = i == 0 ? '_r' : '_l';
       // legs
-      final hipJ = hip + Vector3(0, 0, z * z0.hip);
+      final hipJ = hip + Vector3(0, 0, z * z0.hip), footZ = lerp(_mv.footZ, _mv.footZ2 ?? _mv.footZ, t);
       // The poses are drawn for an ankle .062 above the sole.
-      final drawnFoot = _at(ft, z * _mv.footZ) + closer + (bare ? Vector3.zero() : Vector3(0, const {'bridge': .035, 'plank': .03}[id] ?? 0, 0)), foot = drawnFoot - _soleAt(drawnFoot, i == 1 && _mv.foot2 != null, t) * (z0.sole - .0621);
-      final bend = _bend(h, ft, _mv.knee) + Vector3(0, 0, z * (_mv.footZ - .1) * 2.2);
+      final drawnFoot = _at(ft, z * footZ) + closer + (bare ? Vector3.zero() : Vector3(0, const {'bridge': .035, 'plank': .03}[id] ?? 0, 0)), foot = drawnFoot - _soleAt(drawnFoot, i == 1 && _mv.foot2 != null, t) * (z0.sole - .0621);
+      final bend = _bend(h, ft, _mv.knee) + Vector3(0, 0, z * (footZ - .1) * 2.2);
       final (knee, ankle) = _reach(hipJ, foot, z0.thigh, z0.shin, bend);
       // Straight legs may sag either way, but the kneecap always looks where the belly looks.
-      final kneecap = id == 'plank' || id == 'pushup' ? front : bend;
+      final kneecap = const {'plank', 'pushup', 'floorpushup', 'pike', 'superman', 'pronepull'}.contains(id) ? front : bend;
       body
         ..bone('thigh$side', knee, hipJ - knee, kneecap)
         ..bone('shin$side', ankle, knee - ankle, kneecap);
@@ -335,15 +363,16 @@ class Trainer {
       } else {
         (toeDir, sole) = _foot(ankle, i == 1 && _mv.foot2 != null, t);
       }
-      final toes = toeDir + Vector3(0, 0, z * (_mv.footZ > .14 ? .3 : .08));
+      final toes = toeDir + Vector3(0, 0, z * (footZ > .14 ? .3 : .08));
       body.bone('foot$side', ankle, -sole, toes);
       _shoes[i]
         ..position = ankle
         ..rotation = axes(-sole, toes);
       // arms, with the shoulder rising as the arm goes up
       var shoJ = chest + Vector3(0, 0, z * z0.shoulder);
-      final hand = _at(hd, z * hz) + shift + Vector3(0, id == 'plank' && !bare ? .022 : 0, 0);
+      final hand = _at(hd, z * hz) + shift + Vector3(0, id == 'plank' && !bare ? .022 : 0, 0) + upN * (_mv.rise * t);
       final lift = smooth(((hand - shoJ).normalized().dot(upN) + .1) / 1.1);
+      shoJ += upN * (_mv.rise * t);
       shoJ += upN * (.045 * lift) - Vector3(0, 0, z * .018 * lift);
       // Hanging arms pull the shoulders of the sculpted body down and in.
       if (!bare) shoJ -= (upN * .014 + Vector3(0, 0, z * .022)) * (1 - lift);
@@ -367,7 +396,7 @@ class Trainer {
         ..bone('farm$side', wrist, fore, turned(.12))
         ..bone('twist$side', wrist, fore, turned(.62));
       final Vector3 grip;
-      if (id == 'pushup') {
+      if (_flatHands.contains(id) && (id != 'birddog' || i == 0 || t < .15)) {
         body.hand(side, wrist, Vector3(-1, .12, 0), Vector3(0, -1, 0), 0);
         grip = wrist;
       } else {
@@ -441,6 +470,10 @@ class Trainer {
 
   (Vector3, Vector3) _foot(Vector3 ankle, bool far, double t) {
     Vector3 deg(double a) => Vector3(math.cos(a * math.pi / 180), math.sin(a * math.pi / 180), 0);
+    if (_mv.tip case final d?) {
+      final a = lerp(d[far ? 2 : 0], d[far ? 3 : 1], t);
+      return (deg(a), deg(a - 90));
+    }
     // Toe direction by exercise: most stand flat, some push against a plate.
     final a = switch (id) {
       'legpress' => 78.0,
@@ -699,6 +732,7 @@ class Trainer {
           _link(m.frame, .02, (n) => ((right ? n.handR : n.handL) + Vector3(0, .1, 0), _at((160, 118), right ? -.22 : .22)));
         }
     }
+    _more_();
     dumbbellKg = 8;
   }
 
@@ -719,7 +753,7 @@ class Trainer {
   }
 
   /// Walking and cycling go around instead of up and down.
-  bool get cyclic => id == 'walk' || id == 'bike' || id == 'cross';
+  bool get cyclic => _rounds.contains(id);
 }
 
 /// A stack of plates with a pin. The pin and the lifted part follow the chosen weight.

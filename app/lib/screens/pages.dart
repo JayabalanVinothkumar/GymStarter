@@ -1,16 +1,21 @@
 /// Pages that open on top of the tabs.
 library;
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
+import '../bridge.dart';
 import '../coach.dart' as c;
 import '../data.dart';
+import '../guides.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../three/barbell.dart';
 import '../three/figure.dart' show Who;
 import '../three/gym.dart';
+import '../three/shelf.dart';
 import '../three/kit.dart' show lengthenColor, shortenColor;
 import '../three/stage.dart';
 import '../three/view.dart';
@@ -33,15 +38,100 @@ class Barbell extends StatelessWidget {
   );
 }
 
+/// A round button or a group of them on top of a 3D view.
+class _Chip extends StatelessWidget {
+  const _Chip(this.child, this.onTap, {required this.label, this.on = false});
+  final Widget child;
+  final VoidCallback onTap;
+  final String label;
+  final bool on;
+  @override
+  Widget build(BuildContext context) => Press(
+    onTap: onTap,
+    label: label,
+    selected: on,
+    sink: .9,
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      constraints: const BoxConstraints(minHeight: 40, minWidth: 48),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: on ? accent : Colors.transparent, borderRadius: BorderRadius.circular(13)),
+      child: DefaultTextStyle(style: context.h3.copyWith(fontSize: 14, color: on ? onAccent : null), child: child),
+    ),
+  );
+}
+
+/// The controls of the trainer: muscles or body, the side you look from, closer or further away.
+class StageControls extends StatefulWidget {
+  const StageControls(this.show, {super.key, this.top = 6});
+  final StageShow? Function() show;
+  final double top;
+  @override
+  State<StageControls> createState() => _StageControlsState();
+}
+
+class _StageControlsState extends State<StageControls> {
+  Widget _box(List<Widget> c) => Container(
+    padding: const EdgeInsets.all(3),
+    decoration: BoxDecoration(color: context.tone.card.withValues(alpha: .86), borderRadius: BorderRadius.circular(16)),
+    child: IntrinsicWidth(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: c)),
+  );
+
+  void _look(bool muscles) {
+    app.muscleLook = muscles;
+    widget.show()?.muscleLook = muscles;
+    setState(() {});
+  }
+
+  void _zoom(double by) => widget.show()?.zoom *= by;
+
+  @override
+  Widget build(BuildContext context) {
+    final face = widget.show()?.face;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(12, widget.top, 12, 0),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            _box([
+            _Chip(const Text('Muscles'), () => _look(true), label: 'Show the muscles', on: app.muscleLook),
+            _Chip(const Text('Body'), () => _look(false), label: 'Show the body', on: !app.muscleLook),
+            ]),
+            gap(8),
+            _box([
+              _Chip(Icon(Icons.add_rounded, size: 22, color: context.tone.ink), () => _zoom(1.2), label: 'Closer'),
+              _Chip(Icon(Icons.remove_rounded, size: 22, color: context.tone.ink), () => _zoom(1 / 1.2), label: 'Further away'),
+            ]),
+          ]),
+          const Spacer(),
+          Column(
+            children: [
+              _box([
+                for (final (f, t) in const [(Face.front, 'Front'), (Face.side, 'Side'), (Face.back, 'Back')])
+                  _Chip(Text(t), () {
+                    // A second tap goes back to the best view.
+                    setState(() => widget.show()?.face = face == f ? null : f);
+                  }, label: 'See it from the ${t.toLowerCase()}', on: face == f),
+              ]),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// The trainer with a slider to go through the rep by hand.
 class MoveStage extends StatefulWidget {
-  const MoveStage(this.id, {super.key, this.height = 330, this.slider = true, this.focus});
+  const MoveStage(this.id, {super.key, this.height = 330, this.slider = true, this.controls = true, this.focus});
 
   /// The muscle to show alone.
   final ValueNotifier<String?>? focus;
   final String id;
   final double height;
-  final bool slider;
+  final bool slider, controls;
   @override
   State<MoveStage> createState() => _MoveStageState();
 }
@@ -72,9 +162,12 @@ class _MoveStageState extends State<MoveStage> {
         child: Stack(
           children: [
             Positioned.fill(
-              child: ShowView(() => _show = StageShow(widget.id, who: trainerLook)..phase = _phase, key: ValueKey(widget.id), label: 'A 3D trainer showing ${exercises[widget.id]?['n'] ?? cardioMachines[widget.id]?['n']}'),
+              child: ShowView(() => _show = StageShow(widget.id, who: trainerLook)
+                ..muscleLook = app.muscleLook
+                ..phase = _phase, key: ValueKey(widget.id), label: 'A 3D trainer showing ${exercises[widget.id]?['n'] ?? cardioMachines[widget.id]?['n']}'),
             ),
             Positioned(left: 20, bottom: 4, child: PhaseLabel(_phase)),
+            if (widget.controls) Positioned.fill(bottom: null, child: StageControls(() => _show, key: ValueKey(widget.id))),
           ],
         ),
       ),
@@ -239,16 +332,20 @@ class _ExercisePageState extends State<ExercisePage> {
       final e = exercises[id]!, h = c.past(app.sessions, id).reversed.take(5).toList();
       return Sheet(
         top: MoveStage(id, focus: _focus, height: (MediaQuery.sizeOf(context).height * .4).clamp(220, 400)),
-        foot: [Btn('Swap this in my plan', () => askSwap(context, id), kind: Kind.line)],
+        foot: [Btn(planned(id) ? 'Swap this in my plan' : 'Use this in my plan', () => planned(id) ? askSwap(context, id) : askUse(context, id), kind: Kind.line)],
         children: [
           Semantics(header: true, child: Text(e['n'], style: context.h1)),
           gap(6),
-          Text('On the machine or in class: ${e['de']}', style: context.soft),
+          Text('${gears[gearOf(id)]}. German: ${e['de']}', style: context.soft),
           h2(context, 'Muscles it works'),
           MusclesWorked(id, (m) => _focus.value = m),
           h2(context, 'How to do it'),
           HowTo(id),
+          gap(4),
+          Align(alignment: Alignment.centerLeft, child: LinkText('Videos of this exercise', () => Bridge.open('https://www.youtube.com/results?search_query=${Uri.encodeQueryComponent('${e['n']} form')}'))),
+          Text('Opens a YouTube search. The videos are not ours.', style: context.small),
           if (h.isNotEmpty) ...[
+            if (e['unit'] == 'kg' && e['count'] == null) ...OneRep.of(context, id),
             h2(context, 'Your last times'),
             Rows([for (final x in h) RowItem(shortDate(x.s.date), end: x.e.sets.map((s) => setText(id, s)).join(', '))]),
           ],
@@ -256,6 +353,29 @@ class _ExercisePageState extends State<ExercisePage> {
       );
     },
   );
+}
+
+/// How the estimated one-rep max of an exercise moves.
+abstract final class OneRep {
+  static List<Widget> of(BuildContext context, String id) {
+    final all = [for (final x in c.past(app.sessions, id)) if (x.e.sets.isNotEmpty) (x.s.date, c.bestOneRep(x.e))];
+    if (all.isEmpty) return const [];
+    final first = all.first.$2, best = all.map((x) => x.$2).reduce((a, b) => a > b ? a : b), up = first <= 0 ? 0 : ((best / first - 1) * 100).round();
+    return [
+      h2(context, 'Your strength'),
+      Row(children: [
+        Expanded(child: BigNumber('${mass(best)} $massUnit', 'estimated one-rep max')),
+        const SizedBox(width: 10),
+        Expanded(child: BigNumber(up > 0 ? '+$up%' : '${all.length}', up > 0 ? 'since the first time' : all.length == 1 ? 'time done' : 'times done')),
+      ]),
+      if (all.length > 1) ...[
+        gap(12),
+        LineChart([for (final (d, v) in all) (d, pounds ? double.parse(mass(v)) : v)], label: 'Estimated one-rep max from ${mass(first)} to ${mass(all.last.$2)} $massUnit'),
+      ],
+      gap(8),
+      Text('Worked out from your sets. You never have to test it.', style: context.small),
+    ];
+  }
 }
 
 class DayOnePage extends StatefulWidget {
@@ -416,6 +536,7 @@ class _CardioPageState extends State<CardioPage> {
   @override
   Widget build(BuildContext context) {
     final m = cardioMachines[_id]!;
+    if (app.me.gear != 'gym') return const HomeCardio();
     return Sheet(
       top: MoveStage(_id, slider: false, focus: _focus, height: (MediaQuery.sizeOf(context).height * .4).clamp(220, 380)),
       children: [
@@ -437,6 +558,79 @@ class _CardioPageState extends State<CardioPage> {
       ],
     );
   }
+}
+
+/// Cardio without machines.
+class HomeCardio extends StatelessWidget {
+  const HomeCardio({super.key});
+  @override
+  Widget build(BuildContext context) => Sheet(
+    top: MoveStage('march', slider: false, height: (MediaQuery.sizeOf(context).height * .4).clamp(220, 380)),
+    children: [
+      Semantics(header: true, child: Text('Cardio without machines', style: context.h1)),
+      gap(18),
+      const Rows([
+        RowItem('Walk briskly', sub: 'The easiest one, and it counts fully. Pick a route with a hill for more.'),
+        RowItem('March on the spot', sub: 'Knees up, arms along. Good for rainy days.'),
+        RowItem('Take the stairs', sub: 'Up at a steady pace, slowly down.'),
+        RowItem('Cycle outside', sub: 'Light gear, quick feet.'),
+      ]),
+      gap(22),
+      const Note(title: 'How fast?', body: 'Go at a pace where you can still talk in sentences. If you can sing, speed up. If you can only say single words, slow down.'),
+    ],
+  );
+}
+
+/// Free guides as books on a shelf.
+class ShelfPage extends StatefulWidget {
+  const ShelfPage({super.key});
+  @override
+  State<ShelfPage> createState() => _ShelfPageState();
+}
+
+class _ShelfPageState extends State<ShelfPage> {
+  ShelfShow? _show;
+  int _i = 5;
+  @override
+  Widget build(BuildContext context) {
+    final (title, by, about, url) = shelf[_i];
+    return Sheet(
+      head: 'Reading shelf',
+      top: SizedBox(
+        height: (MediaQuery.sizeOf(context).height * .38).clamp(220, 380),
+        child: ShowView(
+          () => _show = ShelfShow(shelf.length, at: _i, onPick: (i) => setState(() => _i = i)),
+          label: 'A shelf with ${shelf.length} books. $title is pulled out',
+          onTap: (x, _) => _show?.pick = _i + ((x - .5) * 7).round(),
+        ),
+      ),
+      foot: [Btn('Read it', () => Bridge.open(url))],
+      children: [
+        Semantics(header: true, liveRegion: true, child: Text(title, style: context.h1.copyWith(fontSize: 27))),
+        gap(4),
+        Text(by, style: context.soft),
+        gap(10),
+        Text(about, style: context.body),
+        h2(context, 'All guides'),
+        Rows([for (final (i, b) in shelf.indexed) RowItem(b.$1, sub: b.$2, onTap: () => _show == null ? Bridge.open(b.$4) : _show!.pick = i)]),
+        gap(12),
+        Text('All free to read. They belong to their authors and open in your browser.', style: context.small),
+      ],
+    );
+  }
+}
+
+class QuestionsPage extends StatelessWidget {
+  const QuestionsPage({super.key, this.open});
+  final String? open;
+  @override
+  Widget build(BuildContext context) => Sheet(
+    children: [
+      Semantics(header: true, child: Text('Questions', style: context.h1)),
+      gap(8),
+      for (final (q, a) in questions) Fold(q, open: q == open, child: Text(a, style: context.body)),
+    ],
+  );
 }
 
 class SessionPage extends StatelessWidget {
@@ -469,18 +663,19 @@ class ReadyPage extends StatelessWidget {
   const ReadyPage({super.key});
   @override
   Widget build(BuildContext context) {
-    final p = app.me, f = c.food(p), nx = c.next(p, const [], app.today), w = c.workout(p, const [], c.slots(p, c.phase(0)).first, null, app.today);
+    final p = app.me, f = c.food(p), nx = c.next(p, const [], app.today), w = c.workout(p, const [], c.slots(p, c.phaseFor(p, 0)).first, null, app.today);
+    final home = p.gear != 'gym';
     return Sheet(
       top: Barbell(done: 0, goal: p.days.length, height: 190),
       foot: [Btn('Go to my Today page', () => Navigator.of(context).pop())],
       children: [
         Semantics(header: true, child: Text('${p.name}, here is your plan', style: context.h1)),
         gap(8),
-        Text(c.needsDoctor(p) ? 'Easy walking or cycling until your doctor clears you to lift.' : '${plural(p.days.length, 'visit')} a week, about ${c.minutes(w)} minutes each. Every workout puts plates on your bar.', style: context.body),
+        Text(c.needsDoctor(p) ? 'Easy walking or cycling until your doctor clears you to lift.' : '${plural(p.days.length, home ? 'workout' : 'visit')} a week, about ${c.minutes(w)} minutes each. Every workout puts plates on your bar.', style: context.body),
         gap(26),
         NumberedSteps([
-          ('Get ready', 'Tick off the Today list and pack your bag before ${nx == null ? 'your first visit' : longDate(nx.date)}.'),
-          ('Day one', 'A walk through the gym, from the front desk to the way out. Then ${w.items.isEmpty ? 'one easy cardio session' : plural(w.items.length, 'exercise')} with a 3D trainer.'),
+          home ? ('Get ready', 'Tick off the Today list and clear a space of about 2 by 2 metres before ${nx == null ? 'your first workout' : longDate(nx.date)}.') : ('Get ready', 'Tick off the Today list and pack your bag before ${nx == null ? 'your first visit' : longDate(nx.date)}.'),
+          ('Day one', home ? '${w.items.isEmpty ? 'One easy cardio session' : plural(w.items.length, 'exercise')} with a 3D trainer, one step at a time.' : 'A walk through the gym, from the front desk to the way out. Then ${w.items.isEmpty ? 'one easy cardio session' : plural(w.items.length, 'exercise')} with a 3D trainer.'),
           ('Log and grow', 'Enter what you lifted and how it felt. The app sets your next weights.'),
         ]),
         if (f.off != null) Note(body: f.off!) else Note(title: 'Food to aim for', body: '${f.proteinLo} to ${f.proteinHi} g protein and about ${f.kcal} kcal a day. Find meal ideas under Learn.'),
@@ -488,4 +683,72 @@ class ReadyPage extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A line over time, with an optional target.
+class LineChart extends StatelessWidget {
+  const LineChart(this.points, {super.key, required this.label, this.target});
+  final List<(String, double)> points;
+  final double? target;
+  final String label;
+  @override
+  Widget build(BuildContext context) => Semantics(
+    image: true,
+    label: label,
+    child: Container(
+      height: 210,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+      decoration: BoxDecoration(color: context.tone.card, borderRadius: BorderRadius.circular(20)),
+      child: CustomPaint(size: Size.infinite, painter: _Line(points.length > 40 ? points.sublist(points.length - 40) : points, target, context.tone)),
+    ),
+  );
+}
+
+class _Line extends CustomPainter {
+  _Line(this.x, this.target, this.t);
+  final List<(String, double)> x;
+  final double? target;
+  final Tone t;
+  @override
+  void paint(Canvas canvas, Size s) {
+    final v = [for (final w in x) w.$2, ?target], lo = (v.reduce(math.min) - 1).floorToDouble(), hi = (v.reduce(math.max) + 1).ceilToDouble();
+    final span = math.max(1, c.diff(x.first.$1, x.last.$1));
+    double px(String d) => 40 + c.diff(x.first.$1, d) / span * (s.width - 48);
+    double py(double k) => 8 + (hi - k) / (hi - lo) * (s.height - 38);
+    void text(String a, Offset o, {bool right = false, Color? color}) {
+      final p = TextPainter(text: TextSpan(text: a, style: TextStyle(fontFamily: 'Archivo', fontSize: 13, color: color ?? t.soft)), textDirection: TextDirection.ltr)..layout();
+      p.paint(canvas, right ? o - Offset(p.width, 0) : o);
+    }
+
+    final grid = Paint()..color = t.line;
+    for (final k in [hi, (hi + lo) / 2, lo]) {
+      canvas.drawLine(Offset(40, py(k)), Offset(s.width, py(k)), grid);
+      text(kg(k), Offset(0, py(k) - 8));
+    }
+    if (target != null) {
+      final p = Paint()
+        ..color = t.ink
+        ..strokeWidth = 2;
+      for (var a = 40.0; a < s.width; a += 11) {
+        canvas.drawLine(Offset(a, py(target!)), Offset(math.min(a + 6, s.width), py(target!)), p);
+      }
+      text('Target', Offset(s.width, py(target!) - 20), right: true, color: t.ink);
+    }
+    final path = Path();
+    for (final (i, w) in x.indexed) {
+      i == 0 ? path.moveTo(px(w.$1), py(w.$2)) : path.lineTo(px(w.$1), py(w.$2));
+    }
+    canvas.drawPath(path, Paint()
+      ..color = accent
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.5
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round);
+    canvas.drawCircle(Offset(px(x.last.$1), py(x.last.$2)), 6, Paint()..color = accent);
+    text(shortDate(x.first.$1), Offset(40, s.height - 16));
+    if (x.first.$1 != x.last.$1) text(shortDate(x.last.$1), Offset(s.width, s.height - 16), right: true);
+  }
+
+  @override
+  bool shouldRepaint(_Line old) => old.x != x || old.t != t || old.target != target;
 }

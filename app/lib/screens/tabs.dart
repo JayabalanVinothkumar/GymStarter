@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../bridge.dart';
 import '../coach.dart' as c;
 import '../data.dart';
+import '../guides.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -16,6 +17,7 @@ import '../three/view.dart';
 import '../words.dart';
 import 'body.dart';
 import 'form.dart';
+import 'more.dart';
 import 'pages.dart';
 import 'sheets.dart';
 import 'workout.dart';
@@ -196,22 +198,28 @@ class Today extends StatelessWidget {
     String head, sub;
     final act = <Widget>[], body = <Widget>[];
     void walk() => go(context, const DayOnePage());
+    final home = p.gear != 'gym', visit = home ? 'workout' : 'visit';
     if (app.training) {
       head = 'Workout in progress';
       sub = 'Your sets are saved. Pick up where you stopped.';
       act.add(Btn('Continue workout', () => openWorkout(context)));
     } else if (ss.isEmpty) {
-      final left = c.diff(t, p.start), all = [for (final g in prepGroups) for (final i in g['items'] as List) if (i.length < 3 || p.health) i[0]], ok = all.where((i) => p.ticks[i] == true).length;
+      final left = c.diff(t, p.start), all = [for (final g in prepGroups) for (final i in g['items'] as List) if (_fits(i)) i[0]], ok = all.where((i) => p.ticks[i] == true).length;
       if (left > 0) {
-        head = left == 1 ? 'Your first visit is tomorrow' : '$left days until your first visit';
+        head = left == 1 ? 'Your first $visit is tomorrow' : '$left days until your first $visit';
         sub = '$ok of ${all.length} things ready. Tick them off and day one will feel easy.';
-        act.add(Btn('Walk through day one', walk));
+        if (!home) act.add(Btn('Walk through day one', walk));
+        if (home) act.add(Btn('See my 12 weeks', () => go(context, const ProgramPage())));
       } else {
         head = 'Day one';
-        sub = 'Take the short 3D walk first. Then start your workout and the app takes you through each exercise.';
-        act
-          ..add(Btn('Start the day-one walk', walk))
-          ..add(Btn('Go straight to the workout', () => askFeeling(context), kind: Kind.line));
+        sub = home ? 'Clear some space and fill a bottle. The app takes you through each exercise.' : 'Take the short 3D walk first. Then start your workout and the app takes you through each exercise.';
+        if (home) {
+          act.add(Btn('Start my first workout', () => askFeeling(context)));
+        } else {
+          act
+            ..add(Btn('Start the day-one walk', walk))
+            ..add(Btn('Go straight to the workout', () => askFeeling(context), kind: Kind.line));
+        }
       }
       body.addAll(_prep(context, left > 1 ? prepGroups : left == 1 ? [...prepGroups.skip(1), prepGroups[0]] : [prepGroups[2], prepGroups[0]]));
     } else if (ss.any((s) => s.date == t)) {
@@ -253,12 +261,15 @@ class Today extends StatelessWidget {
     ]);
   }
 
+  /// Some points are only for people with a health answer, some only for the gym.
+  static bool _fits(List i) => (i.length < 3 || app.me.health) && (app.me.gear == 'gym' || !const {'trial', 'visit', 'contract', 'buy', 'pack', 'card'}.contains(i[0]));
+
   List<Widget> _prep(BuildContext context, List<Map<String, dynamic>> groups) => [
     for (final g in groups) ...[
       h2(context, g['t']),
       Rows([
         for (final i in g['items'] as List)
-          if (i.length < 3 || app.me.health) RowItem(i[1], checked: app.me.ticks[i[0]] ?? false, onTap: () => app.toggleTick(i[0])),
+          if (_fits(i)) RowItem(i[1], checked: app.me.ticks[i[0]] ?? false, onTap: () => app.toggleTick(i[0])),
       ]),
     ],
   ];
@@ -270,8 +281,8 @@ class WorkoutList extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Rows([
     for (final i in w.items)
-      RowItem(nameOf(i.id), sub: '${i.sets} sets of ${repText(i.id, i.reps)}', lead: MovePic(i.id), end: unitOf(i.id) == 'kg' ? '${kg(i.load.w)} kg' : null, onTap: () => go(context, ExercisePage(i.id))),
-    if (w.cardio > 0) RowItem('${w.cardio} minutes of cardio', sub: 'Walk, bike or cross trainer', lead: const MovePic('walk'), onTap: () => go(context, const CardioPage())),
+      RowItem(nameOf(i.id), sub: '${i.sets} sets of ${repText(i.id, i.reps)}', lead: MovePic(i.id), end: unitOf(i.id) == 'kg' ? '${mass(onRack(i.id, i.load.w))} $massUnit' : null, onTap: () => go(context, ExercisePage(i.id))),
+    if (w.cardio > 0) RowItem('${w.cardio} minutes of cardio', sub: app.me.gear == 'gym' ? 'Walk, bike or cross trainer' : 'Walk, stairs or marching on the spot', lead: MovePic(app.me.gear == 'gym' ? 'walk' : 'march'), onTap: () => go(context, const CardioPage())),
   ]);
 }
 
@@ -296,13 +307,13 @@ class _PlanState extends State<Plan> {
     Watch.on(context);
     final p = app.me, t = app.today, ss = app.sessions, nx = c.next(p, ss, t);
     final later = ss.isEmpty && nx != null && c.monday(nx.date).compareTo(t) > 0, w = c.week(p, ss, t, later ? nx.date : t);
-    final n = c.lifts(ss).length, ph = c.phase(n);
+    final n = c.doneFor(p, c.lifts(ss).length), ph = c.phase(n);
     final sel = w.days.where((d) => d.date == _day).firstOrNull ?? w.days.where((d) => d.type != null && d.done.isEmpty && d.date.compareTo(t) >= 0).firstOrNull ?? w.days.where((d) => d.today).firstOrNull ?? w.days.first;
     final k = sel.type == null ? null : c.workout(p, ss, sel.type!, null, t);
     final phases = [
-      ('Learn', 'Workouts 1 to 6. Two sets, light weights, whole body. You learn the machines.'),
-      ('Build', 'Workouts 7 to 24. ${p.mins <= 30 ? 'Two' : 'Three'} sets, and the weight goes up when you hit all your reps.'),
-      ('Push', 'After workout 24. Sets and reps follow your goal: ${goals[p.goal]!.$1.toLowerCase()}.'),
+      if (p.exp == 'new') ('Learn', 'Workouts 1 to 6. Two sets, light weights, whole body. You learn the moves.'),
+      if (p.exp != 'long') ('Build', '${p.exp == 'new' ? 'Workouts 7 to 24' : 'The first 18 workouts'}. ${p.mins <= 30 ? 'Two' : 'Three'} sets, and the weight goes up when you hit all your reps.'),
+      ('Push', '${p.exp == 'new' ? 'After workout 24' : p.exp == 'mid' ? 'After workout 18' : 'From day one'}. Sets and reps follow your goal: ${goals[p.goal]!.$1.toLowerCase()}.'),
     ];
     return _page([
       const _Top(),
@@ -353,13 +364,15 @@ class _PlanState extends State<Plan> {
       else ...[
         Text('About ${c.minutes(k)} minutes with warm-up. Weights are your next suggestion.', style: context.soft),
         gap(12),
-        k.items.isNotEmpty ? WorkoutList(k) : Rows([RowItem('${k.cardio} minutes, easy', sub: 'Pick a machine. You should be able to talk', lead: const MovePic('bike'), onTap: () => go(context, const CardioPage()))]),
+        k.items.isNotEmpty ? WorkoutList(k) : Rows([RowItem('${k.cardio} minutes, easy', sub: 'You should be able to talk', lead: MovePic(p.gear == 'gym' ? 'bike' : 'march'), onTap: () => go(context, const CardioPage()))]),
       ],
+      gap(18),
+      Rows([RowItem('Your 12 weeks', sub: 'Every week ahead, and what it does for each muscle', onTap: () => go(context, const ProgramPage()))]),
       h2(context, 'How your plan grows'),
-      NumberedSteps([for (final (a, b) in phases) (a == ph.name ? '$a, you are here' : a, b)], on: const {'learn': 0, 'build': 1, 'push': 2}[ph.id]),
+      NumberedSteps([for (final (a, b) in phases) (a == ph.name ? '$a, you are here' : a, b)], on: phases.indexWhere((x) => x.$1 == ph.name)),
       if (ph.to != null) ...[Progress((n - ph.from) / (ph.to! - ph.from)), gap(8), Text('${plural(ph.to! - n, 'workout')} until the next phase', style: context.small)],
       gap(24),
-      Note(title: 'Missed a day?', body: 'Do the next workout when you can. The plan counts workouts, not dates, so you never fall behind.', link: 'Change my training days', onLink: () => openForm(context, edit: p)),
+      Note(title: 'Missed a day?', body: 'Do the next workout when you can. The plan counts workouts, not dates, so you never fall behind.', link: 'Change my days, equipment or focus', onLink: () => openForm(context, edit: p)),
     ]);
   }
 }
@@ -423,8 +436,19 @@ class Learn extends StatelessWidget {
     const _Top(),
     gap(14),
     _title(context, 'Learn'),
-    gap(18),
+    gap(16),
     Press(
+      label: 'Search',
+      onTap: () => go(context, const SearchPage()),
+      child: Container(
+        height: 56,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: BoxDecoration(color: context.tone.card, borderRadius: BorderRadius.circular(16)),
+        child: Row(children: [Icon(Icons.search_rounded, color: context.tone.soft), const SizedBox(width: 10), Text('Exercise, muscle or question', style: context.soft)]),
+      ),
+    ),
+    gap(12),
+    if (app.me.gear == 'gym') ...[Press(
       onTap: () => go(context, const DayOnePage()),
       child: Container(
         padding: const EdgeInsets.all(20),
@@ -442,16 +466,15 @@ class Learn extends StatelessWidget {
         ),
       ),
     ),
-    gap(12),
+    gap(12)],
     Rows([
-      RowItem('Your muscles', sub: 'A 3D body that shows what you trained', onTap: () => go(context, const BodyPage())),
+      RowItem('Your muscles', sub: 'Tap a muscle on the 3D figure, get exercises for it', onTap: () => go(context, const BodyPage())),
+      RowItem('All ${exercises.length} exercises', sub: 'At home, with dumbbells or in the gym', onTap: () => go(context, const SearchPage())),
+      RowItem('Reading shelf', sub: '${shelf.length} good guides, free to read', onTap: () => go(context, const ShelfPage())),
+      RowItem('Questions', sub: 'Short answers to what people ask first', onTap: () => go(context, const QuestionsPage())),
+      RowItem(app.me.gear == 'gym' ? 'Cardio machines' : 'Cardio without machines', sub: app.me.gear == 'gym' ? 'Treadmill, bike and cross trainer' : 'Walking, stairs and marching', onTap: () => go(context, const CardioPage())),
       RowItem('Food and drink', sub: 'What to eat for your goal', onTap: () => go(context, const LearnPage('food'))),
       for (final l in learnPages) RowItem(l['t'], sub: l['d'], onTap: () => go(context, LearnPage(l['id']))),
-    ]),
-    h2(context, 'Every exercise'),
-    Rows([
-      for (final e in exercises.entries) RowItem(e.value['n'], sub: '${e.value['works']}. German: ${e.value['de']}', lead: MovePic(e.key), onTap: () => go(context, ExercisePage(e.key))),
-      RowItem('Cardio machines', sub: 'Treadmill, bike and cross trainer', lead: const MovePic('cross'), onTap: () => go(context, const CardioPage())),
     ]),
     h2(context, 'Where the advice comes from'),
     Text("Training frequency and sets follow these public guidelines. First weights are the app's own cautious guess. This app does not replace a doctor or a trainer.", style: context.soft),
@@ -477,7 +500,7 @@ class _MeState extends State<Me> {
   @override
   Widget build(BuildContext context) {
     Watch.on(context);
-    final p = app.me, ss = app.sessions, ws = app.weights, mins = ss.fold(0, (s, x) => s + x.mins);
+    final p = app.me, ss = app.sessions, ws = app.weights, mins = ss.fold(0, (s, x) => s + x.mins), streak = c.streak(ss, app.today), moved = c.volume(ss, app.today);
     final best = [
       for (final id in exercises.keys.where((id) => unitOf(id) == 'kg'))
         if (c.past(ss, id) case final h when h.isNotEmpty) (id, c.topWeight(h.first.e), h.map((x) => c.topWeight(x.e)).reduce(math.max)),
@@ -493,27 +516,41 @@ class _MeState extends State<Me> {
         children: [
           Expanded(child: BigNumber('${ss.length}', ss.length == 1 ? 'workout' : 'workouts')),
           const SizedBox(width: 10),
-          Expanded(child: BigNumber('${mins < 600 ? mins : (mins / 60).round()}', mins < 600 ? (mins == 1 ? 'minute' : 'minutes') : 'hours')),
-          const SizedBox(width: 10),
-          Expanded(child: BigNumber(kg(p.weight), 'kg now')),
+          Expanded(child: BigNumber('$streak', streak == 1 ? 'week in a row' : 'weeks in a row')),
         ],
       ),
+      gap(10),
+      Row(
+        children: [
+          Expanded(child: BigNumber('${mins < 600 ? mins : (mins / 60).round()}', mins < 600 ? (mins == 1 ? 'minute' : 'minutes') : 'hours')),
+          const SizedBox(width: 10),
+          Expanded(child: BigNumber('${pounds ? (moved * 2.2046).round() : moved.round()} $massUnit', 'lifted this week')),
+        ],
+      ),
+      gap(10),
+      _Weeks(c.weekCounts(ss, app.today), p.days.length),
       gap(12),
       Btn('Edit my data and goal', () => openForm(context, edit: p), kind: Kind.line),
       h2(context, 'Body weight'),
-      if (ws.length > 1) _WeightChart(ws, p.goal == 'lose' ? p.target : null) else Text('Log your weight once a week. After two entries you see a line here, and after two weeks the guide uses it.', style: context.soft),
+      if (ws.length > 1) LineChart([for (final w in ws) (w.date, w.kg)], target: p.goal == 'lose' ? p.target : null, label: 'Body weight from ${kg(ws.first.kg)} to ${kg(ws.last.kg)} kilograms') else Text('Log your weight once a week. After two entries you see a line here, and after two weeks the guide uses it.', style: context.soft),
       gap(14),
       Btn('Log weight', () => askWeight(context)),
       h2(context, 'Your weights'),
       if (best.isEmpty)
-        Text('After your first workout, your best weight for each machine shows here.', style: context.soft)
+        Text('After your first workout, your best weight for each exercise shows here.', style: context.soft)
       else
-        Rows([for (final (id, a, b) in best) RowItem(nameOf(id), sub: b > a ? 'Up from ${kg(a)} kg' : 'First weight', lead: MovePic(id), end: '${kg(b)} kg', onTap: () => go(context, ExercisePage(id)))]),
+        Rows([for (final (id, a, b) in best) RowItem(nameOf(id), sub: b > a ? 'Up from ${mass(a)} $massUnit' : 'First weight', lead: MovePic(id), end: '${mass(b)} $massUnit', onTap: () => go(context, ExercisePage(id)))]),
       if (ss.isNotEmpty) ...[
         h2(context, 'Past workouts'),
         Rows([for (final s in ss.reversed.take(_all ? ss.length : 6)) _sessionRow(context, s)]),
         if (ss.length > 6 && !_all) LinkText('Show all ${ss.length}', () => setState(() => _all = true)),
       ],
+      gap(14),
+      Btn('Add a past workout', () => go(context, const PastPage()), kind: Kind.line),
+      h2(context, 'Lifting weights in'),
+      Row(children: [
+        for (final (lb, t) in const [(false, 'Kilograms'), (true, 'Pounds')]) ...[if (lb) const SizedBox(width: 10), Expanded(child: Choice(t, p.lb == lb, () => app.usePounds(lb), wide: true))],
+      ]),
       h2(context, 'People and backup'),
       Rows([
         if (Bridge.offer) RowItem('Add to home screen', sub: 'Opens like an app, also without internet', onTap: () => askInstall(context)),
@@ -525,70 +562,46 @@ class _MeState extends State<Me> {
   }
 }
 
-class _WeightChart extends StatelessWidget {
-  const _WeightChart(this.all, this.target);
-  final List<Weight> all;
-  final double? target;
+/// The last 12 weeks, one plate stack each.
+class _Weeks extends StatelessWidget {
+  const _Weeks(this.counts, this.goal);
+  final List<int> counts;
+  final int goal;
   @override
-  Widget build(BuildContext context) => Semantics(
-    image: true,
-    label: 'Body weight from ${kg(all.first.kg)} to ${kg(all.last.kg)} kilograms',
-    child: Container(
-      height: 210,
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-      decoration: BoxDecoration(color: context.tone.card, borderRadius: BorderRadius.circular(20)),
-      child: CustomPaint(size: Size.infinite, painter: _Line(all.length > 40 ? all.sublist(all.length - 40) : all, target, context.tone)),
-    ),
-  );
-}
-
-class _Line extends CustomPainter {
-  _Line(this.x, this.target, this.t);
-  final List<Weight> x;
-  final double? target;
-  final Tone t;
-  @override
-  void paint(Canvas canvas, Size s) {
-    final v = [for (final w in x) w.kg, ?target], lo = (v.reduce(math.min) - 1).floorToDouble(), hi = (v.reduce(math.max) + 1).ceilToDouble();
-    final span = math.max(1, c.diff(x.first.date, x.last.date));
-    double px(String d) => 40 + c.diff(x.first.date, d) / span * (s.width - 48);
-    double py(double k) => 8 + (hi - k) / (hi - lo) * (s.height - 38);
-    void text(String a, Offset o, {bool right = false, Color? color}) {
-      final p = TextPainter(text: TextSpan(text: a, style: TextStyle(fontFamily: 'Archivo', fontSize: 13, color: color ?? t.soft)), textDirection: TextDirection.ltr)..layout();
-      p.paint(canvas, right ? o - Offset(p.width, 0) : o);
-    }
-
-    final grid = Paint()..color = t.line;
-    for (final k in [hi, (hi + lo) / 2, lo]) {
-      canvas.drawLine(Offset(40, py(k)), Offset(s.width, py(k)), grid);
-      text(kg(k), Offset(0, py(k) - 8));
-    }
-    if (target != null) {
-      final p = Paint()
-        ..color = t.ink
-        ..strokeWidth = 2;
-      for (var a = 40.0; a < s.width; a += 11) {
-        canvas.drawLine(Offset(a, py(target!)), Offset(math.min(a + 6, s.width), py(target!)), p);
-      }
-      text('Target', Offset(s.width, py(target!) - 20), right: true, color: t.ink);
-    }
-    final path = Path();
-    for (final (i, w) in x.indexed) {
-      i == 0 ? path.moveTo(px(w.date), py(w.kg)) : path.lineTo(px(w.date), py(w.kg));
-    }
-    canvas.drawPath(path, Paint()
-      ..color = accent
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.5
-      ..strokeJoin = StrokeJoin.round
-      ..strokeCap = StrokeCap.round);
-    canvas.drawCircle(Offset(px(x.last.date), py(x.last.kg)), 6, Paint()..color = accent);
-    text(shortDate(x.first.date), Offset(40, s.height - 16));
-    text(shortDate(x.last.date), Offset(s.width, s.height - 16), right: true);
+  Widget build(BuildContext context) {
+    final top = counts.fold(goal, math.max).clamp(1, 7);
+    return Semantics(
+      image: true,
+      label: 'Workouts in the last 12 weeks: ${counts.join(', ')}',
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+        decoration: BoxDecoration(color: context.tone.card, borderRadius: BorderRadius.circular(20)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (final (i, n) in counts.indexed) ...[
+                  if (i > 0) const SizedBox(width: 6),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        for (var k = top; k > 0; k--)
+                          Container(margin: const EdgeInsets.only(top: 3), height: 9, decoration: BoxDecoration(color: k <= n ? accent : context.tone.line, borderRadius: BorderRadius.circular(4))),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            gap(10),
+            Row(children: [Expanded(child: Text('Last 12 weeks', style: context.small)), Text('This week', style: context.small)]),
+          ],
+        ),
+      ),
+    );
   }
-
-  @override
-  bool shouldRepaint(_Line old) => old.x != x || old.t != t || old.target != target;
 }
 
 // ---------- Welcome ----------
@@ -612,10 +625,10 @@ class Welcome extends StatelessWidget {
                     children: [
                       Text('First Rep', style: context.h3),
                       gap(12),
-                      Semantics(header: true, child: Text('Your first day at the gym, sorted', style: context.h1.copyWith(fontSize: 40))),
+                      Semantics(header: true, child: Text('Your first day of training, sorted', style: context.h1.copyWith(fontSize: 40))),
                       gap(10),
-                      Text('What to pack, what to buy, and what to do from the moment you walk in.', style: context.body.copyWith(fontSize: 17)),
-                      _Wide(math.max(210, box.maxHeight - (offer ? 480 : 430)), const MoveStage('goblet', height: double.infinity, slider: false).fill()),
+                      Text('At the gym or at home: what to pack, what to do, and 80 exercises in 3D.', style: context.body.copyWith(fontSize: 17)),
+                      _Wide(math.max(210, box.maxHeight - (offer ? 480 : 430)), const MoveStage('goblet', height: double.infinity, slider: false, controls: false).fill()),
                       if (offer) ...[
                         Btn('Add to home screen', () => askInstall(context)),
                         gap(10),
@@ -642,5 +655,5 @@ class Welcome extends StatelessWidget {
 
 extension on MoveStage {
   /// Without the slider the stage can take the height it is given.
-  Widget fill() => LayoutBuilder(builder: (_, b) => MoveStage(id, height: b.maxHeight, slider: false));
+  Widget fill() => LayoutBuilder(builder: (_, b) => MoveStage(id, height: b.maxHeight, slider: false, controls: false));
 }

@@ -9,10 +9,13 @@ import 'package:material_ui/material_ui.dart';
 import '../bridge.dart';
 import '../coach.dart' as c;
 import '../data.dart';
+import '../guides.dart';
 import '../models.dart';
+import '../muscles.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../three/stage.dart';
+import '../three/trainer.dart' show canLift;
 import '../three/view.dart';
 import '../words.dart';
 import 'body.dart';
@@ -136,7 +139,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
 
       return switch (s) {
         'warm' || 'card' => _countdown(l, s, head, done, nav(s == 'warm' ? 'I am warm' : 'Continue')),
-        'cool' => _cool(head, done, nav('')),
+        'cool' => _cool(l, head, done, nav('')),
         _ => _exercise(l, int.parse(s), head, done, nav),
       };
     },
@@ -146,18 +149,19 @@ class _WorkoutPageState extends State<WorkoutPage> {
 
   Widget _countdown(Live l, String k, String head, double done, Widget nav) {
     final warm = k == 'warm', min = warm ? l.w.warm : l.w.cardio, end = l.timers[k];
+    final home = app.me.gear != 'gym';
     final left = end == null ? min * 60 : math.max(0, ((end - _now) / 1000).ceil());
     return Sheet(
       head: head,
       progress: done,
       onClose: _leave,
       controller: _scroll,
-      top: SizedBox(height: _stageHeight, child: ShowView(() => StageShow(warm ? 'walk' : 'bike', who: trainerLook), key: ValueKey(k), label: warm ? 'Walking on a treadmill' : 'Riding a bike')),
+      top: SizedBox(height: _stageHeight, child: ShowView(() => StageShow(home ? 'march' : warm ? 'walk' : 'bike', who: trainerLook)..muscleLook = app.muscleLook, key: ValueKey(k), label: home ? 'Marching on the spot' : warm ? 'Walking on a treadmill' : 'Riding a bike')),
       foot: [nav],
       children: [
         Semantics(header: true, child: Text(warm ? 'Warm up' : 'Cardio', style: context.h1)),
         gap(6),
-        Text(warm ? 'Treadmill, bike or cross trainer. Easy pace, you can speak in full sentences.' : 'Pick any machine. Keep a pace where you can still talk.', style: context.soft),
+        Text(home ? (warm ? 'March on the spot or walk around the block. Easy pace, you can speak in full sentences.' : 'Walk briskly, climb stairs or march on the spot. Keep a pace where you can still talk.') : warm ? 'Treadmill, bike or cross trainer. Easy pace, you can speak in full sentences.' : 'Pick any machine. Keep a pace where you can still talk.', style: context.soft),
         gap(10),
         Text(clock(left), textAlign: TextAlign.center, style: context.h1.copyWith(fontSize: 68, fontFeatures: const [FontFeature.tabularFigures()])),
         gap(12),
@@ -165,12 +169,18 @@ class _WorkoutPageState extends State<WorkoutPage> {
           Bridge.wake();
           app.edit((l) => l.timers[k] = _now + min * 60000);
         }, kind: Kind.line),
-        if (warm) Padding(padding: const EdgeInsets.only(top: 16), child: Text('Then do one very light set of 10 reps on your first exercise before the real sets.', style: context.small)),
+        if (warm) ...[
+          if (l.w.items.isNotEmpty) ...[
+            h2(context, 'Then wake up today\'s muscles'),
+            Rows([for (final m in mainMuscles(l.w.items.map((i) => i.id)).take(4)) RowItem(muscles[m]!.name, sub: care[m]!.$1)]),
+          ],
+          Padding(padding: const EdgeInsets.only(top: 16), child: Text('Then do one very light set of 10 reps on your first exercise before the real sets.', style: context.small)),
+        ],
       ],
     );
   }
 
-  Widget _cool(String head, double done, Widget nav) => Sheet(
+  Widget _cool(Live l, String head, double done, Widget nav) => Sheet(
     head: head,
     progress: done,
     onClose: _leave,
@@ -180,17 +190,13 @@ class _WorkoutPageState extends State<WorkoutPage> {
       gap(6),
       Text('Walk slowly for 2 to 3 minutes, then hold each stretch for 30 seconds. No bouncing.', style: context.soft),
       gap(18),
-      const Rows([
-        RowItem('Front of the thigh', sub: 'Hold a wall and pull one heel to your bottom.'),
-        RowItem('Back of the thigh', sub: 'One heel on a low step, leg straight, lean forward from the hips.'),
-        RowItem('Chest', sub: 'Forearm on a door frame, turn your body away.'),
-        RowItem('Upper back', sub: 'Hug yourself and round your shoulders.'),
-      ]),
+      Rows([for (final m in l.w.items.isEmpty ? const ['quads', 'hams', 'calves', 'hipflexors'] : mainMuscles(l.w.items.map((i) => i.id)).take(6)) RowItem(muscles[m]!.name, sub: care[m]!.$2)]),
     ],
   );
 
   Widget _exercise(Live l, int i, String head, double done, Widget Function(String, {bool strong}) nav) {
-    final it = l.w.items[i], g = l.log[i], id = it.id, e = exercises[id]!, lifted = e['unit'] == 'kg', step = stepOf(id);
+    final it = l.w.items[i], canPick = exercises[l.log[i].id]!['unit'] == 'kg' && canLift(l.log[i].id);
+    final g = l.log[i], id = it.id, e = exercises[id]!, lifted = e['unit'] == 'kg', step = stepOf(id);
     final open = g.sets.indexWhere((s) => !s.ok), cur = _editing ?? open, set = cur < 0 ? null : g.sets[cur];
     final left = l.rest == null ? 0 : math.max(0, ((l.rest! - _now) / 1000).ceil()), resting = left > 0;
 
@@ -218,7 +224,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
       _look(Spot.move);
     }
 
-    final alts = [for (final a in e['alt'] as List) if (c.allowed(app.me, a) && !l.log.any((x) => x.id == a)) a as String];
+    final alts = [for (final a in c.swapsFor(app.me, id)) if (!l.log.any((x) => x.id == a)) a];
     return Sheet(
       head: head,
       progress: done,
@@ -231,6 +237,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
             Positioned.fill(
               child: ShowView(
                 () => _show = StageShow(id, who: trainerLook, step: step, weight: set?.w ?? it.load.w)
+                  ..muscleLook = app.muscleLook
                   ..phase = _phase
                   ..restLeft = (() => app.live?.rest == null ? 0 : math.max(0, (app.live!.rest! - _now) / 1000))
                   ..spot = resting ? Spot.rest : Spot.move,
@@ -242,7 +249,10 @@ class _WorkoutPageState extends State<WorkoutPage> {
                 },
               ),
             ),
-            if (_spot == Spot.move && !resting) Positioned(left: 20, top: 8, child: PhaseLabel(_phase)),
+            if (_spot == Spot.move && !resting) ...[
+              Positioned.fill(bottom: null, child: StageControls(() => _show, key: ValueKey('bar$i$id'))),
+              Positioned(left: 20, bottom: canPick && set != null ? 60 : 6, child: PhaseLabel(_phase)),
+            ],
             if (resting)
               Positioned(
                 left: 20,
@@ -260,13 +270,15 @@ class _WorkoutPageState extends State<WorkoutPage> {
                         ),
                       ),
                     ),
-                    _Pill('+30 s', () => app.edit((l) => l.rest = math.max(l.rest ?? 0, _now) + 30000)),
+                    _Pill('−15', () => app.edit((l) => l.rest = math.max(_now, (l.rest ?? 0) - 15000)), label: '15 seconds less'),
+                    const SizedBox(width: 8),
+                    _Pill('+15', () => app.edit((l) => l.rest = math.max(l.rest ?? 0, _now) + 15000), label: '15 seconds more'),
                     const SizedBox(width: 8),
                     _Pill('Skip', skipRest),
                   ],
                 ),
               )
-            else if (lifted && set != null)
+            else if (canPick && set != null)
               Positioned(
                 left: 20,
                 bottom: 6,
@@ -275,7 +287,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
                   _look(w ? Spot.weight : Spot.move);
                 }),
               ),
-            if (_spot == Spot.weight && !resting && lifted)
+            if (_spot == Spot.weight && !resting && canPick)
               Positioned(
                 right: 20,
                 top: 10,
@@ -309,12 +321,13 @@ class _WorkoutPageState extends State<WorkoutPage> {
               if (lifted) ...[
                 Expanded(
                   child: Stepper2(
-                    value: kg(set.w),
-                    unit: 'kg',
+                    value: mass(set.w),
+                    unit: massUnit,
                     active: _spot == Spot.weight,
                     onLess: () => weigh(math.max(0, ((set.w - step) * 100).round() / 100)),
                     onMore: () => weigh(((set.w + step) * 100).round() / 100),
                     onTap: () {
+                      if (!canPick) return;
                       _show?.onWeight = weigh;
                       if (!resting) _look(_spot == Spot.weight ? Spot.move : Spot.weight);
                     },
@@ -322,7 +335,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
                 ),
                 const SizedBox(width: 10),
               ],
-              Expanded(child: Stepper2(value: '${set.r}', unit: e['unit'] == 'sec' ? 'seconds' : 'reps', onLess: () => rep(-1), onMore: () => rep(1))),
+              Expanded(child: Stepper2(value: '${set.r}', unit: countOf(id), onLess: () => rep(-1), onMore: () => rep(1))),
             ],
           ),
           gap(12),
@@ -350,10 +363,10 @@ class _WorkoutPageState extends State<WorkoutPage> {
           if (_spot == Spot.weight) _look(Spot.move);
           _show?.focus = m;
         })),
-        Fold('Machine taken, or not for you?', key: ValueKey('swap$id'), child: Column(
+        Fold(app.me.gear == 'gym' ? 'Machine taken, or not for you?' : 'Not for you today?', key: ValueKey('swap$id'), child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Ask "Wie viele Sätze hast du noch?" or do another exercise first. You can also swap it for today:', style: context.body),
+            Text(app.me.gear == 'gym' ? 'Ask "Wie viele Sätze hast du noch?" or do another exercise first. You can also swap it for today:' : 'Swap it for today:', style: context.body),
             gap(12),
             if (alts.isEmpty) Text('No other option fits today. Skip it with the button below.', style: context.soft),
             Wrap(spacing: 8, runSpacing: 8, children: [
@@ -373,14 +386,16 @@ class _WorkoutPageState extends State<WorkoutPage> {
 }
 
 class _Pill extends StatelessWidget {
-  const _Pill(this.text, this.onTap);
+  const _Pill(this.text, this.onTap, {this.label});
   final String text;
+  final String? label;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => Press(
     onTap: onTap,
+    label: label,
     child: Container(
-      constraints: const BoxConstraints(minHeight: 48, minWidth: 64),
+      constraints: const BoxConstraints(minHeight: 48, minWidth: 60),
       alignment: Alignment.center,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(color: context.tone.card, borderRadius: BorderRadius.circular(16)),
@@ -458,56 +473,6 @@ class _SetTile extends StatelessWidget {
   }
 }
 
-/// A line that opens to show more.
-class Fold extends StatefulWidget {
-  const Fold(this.title, {super.key, required this.child, this.open = false});
-  final String title;
-  final Widget child;
-  final bool open;
-  @override
-  State<Fold> createState() => _FoldState();
-}
-
-class _FoldState extends State<Fold> {
-  late bool _open = widget.open;
-  @override
-  void didUpdateWidget(Fold old) {
-    super.didUpdateWidget(old);
-    if (old.open && !widget.open) _open = false; // the first set is done, they know it now
-  }
-
-  @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.only(top: 10),
-    decoration: BoxDecoration(color: context.tone.card, borderRadius: BorderRadius.circular(20)),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Semantics(
-          expanded: _open,
-          child: Press(
-            onTap: () => setState(() => _open = !_open),
-            sink: .985,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(children: [
-                Expanded(child: Text(widget.title, style: context.h3)),
-                AnimatedRotation(turns: _open ? .5 : 0, duration: const Duration(milliseconds: 220), child: Icon(Icons.expand_more_rounded, color: context.tone.ink)),
-              ]),
-            ),
-          ),
-        ),
-        AnimatedSize(
-          duration: const Duration(milliseconds: 240),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: _open ? Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 18), child: widget.child) : const SizedBox(width: double.infinity),
-        ),
-      ],
-    ),
-  );
-}
-
 class DonePage extends StatelessWidget {
   const DonePage(this.f, {super.key});
   final Finished f;
@@ -525,7 +490,7 @@ class DonePage extends StatelessWidget {
         if (f.ups.isNotEmpty) Note(title: 'More weight than last time', body: f.ups.join(', '), strong: true),
         if (f.pain) const Note(body: 'Something hurt today. Rest it, and see a doctor if it does not fade.'),
         Text('${f.first && f.sets > 0 ? 'Expect sore muscles tomorrow or the day after. That is normal and passes. ' : ''}Drink some water and eat a meal with protein.${nx == null ? '' : ' Next: ${sessionTypes[nx.type]!.toLowerCase()} ${when(nx.date)}.'}', style: context.soft),
-        if (f.sets > 0) ...[gap(16), Rows([RowItem('See the muscles you worked', sub: 'On a 3D body, for the last 7 days', onTap: () => go(context, const BodyPage()))])],
+        if (f.sets > 0) ...[gap(16), Rows([RowItem('See the muscles you worked', sub: 'On a 3D body, for the last 7 days', onTap: () => go(context, const BodyPage(week: true)))])],
       ],
     );
   }

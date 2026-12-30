@@ -10,6 +10,7 @@ import 'coach.dart' as c;
 import 'data.dart';
 import 'models.dart';
 import 'store.dart';
+import 'words.dart' show onRack;
 
 final app = AppState();
 
@@ -64,6 +65,29 @@ class AppState extends ChangeNotifier {
   void toggleTick(String k) => _save({'ticks': {...me.ticks, k: !(me.ticks[k] ?? false)}});
   void toggleKit(String k) => _save({'kit': {...me.kit, k: !(me.kit[k] ?? false)}});
   void swap(String a, String? b) => _save({'swaps': {...me.swaps, a: ?b}..removeWhere((k, _) => k == a && b == null)});
+
+  void usePounds(bool lb) => _save({'lb': lb});
+
+  /// Whether the 3D figure shows its muscles instead of the dressed body.
+  bool get muscleLook => store.device('look') != 'body';
+  set muscleLook(bool v) {
+    store.setDevice({'look': v ? 'muscles' : 'body'});
+    notifyListeners();
+  }
+
+  /// Adds a workout from before, typed in by hand.
+  void addPast({required String date, required String type, required String title, required int mins, required List<(String, List<SetLog>)> ex}) {
+    // Several workouts on one day keep their order.
+    var at = c.dayOf(date).millisecondsSinceEpoch;
+    while (sessions.any((s) => s.key == 's_${me.id}_$at')) {
+      at += 60000;
+    }
+    store.put('s_${me.id}_$at', {
+      'date': date, 'at': at, 'type': type, 'title': title, 'mins': mins, 'cardio': type == 'cardio' ? mins : 0,
+      'ex': [for (final (id, sets) in ex) {'id': id, 'eff': null, 'pain': false, 'sets': [for (final s in sets) {'w': tidy(s.w), 'r': s.r}]}], //
+    });
+    load();
+  }
 
   void use(String id) {
     store.setDevice({'active': id});
@@ -122,7 +146,7 @@ class AppState extends ChangeNotifier {
         t0: DateTime.now().millisecondsSinceEpoch,
         w: w,
         log: [
-          for (final i in w.items) LiveLog(i.id, [for (var n = 0; n < i.sets; n++) LiveSet(i.load.w, i.load.r)]),
+          for (final i in w.items) LiveLog(i.id, [for (var n = 0; n < i.sets; n++) LiveSet(onRack(i.id, i.load.w), i.load.r)]),
         ],
       ),
     );
@@ -138,7 +162,7 @@ class AppState extends ChangeNotifier {
         : old.reps;
     final load = c.loadFor(me, sessions, id, r, today);
     l.w.items[i] = WorkoutItem(id: id, sets: old.sets, reps: r, rest: old.rest, load: load);
-    l.log[i] = LiveLog(id, [for (var n = 0; n < old.sets; n++) LiveSet(load.w, load.r)]);
+    l.log[i] = LiveLog(id, [for (var n = 0; n < old.sets; n++) LiveSet(onRack(id, load.w), load.r)]);
     l.rest = null;
   });
 
@@ -180,7 +204,7 @@ class AppState extends ChangeNotifier {
 
   /// The type of workout to offer when someone trains on any day.
   String get typeForToday {
-    final done = c.lifts(sessions), ph = c.phase(done.length);
+    final done = c.lifts(sessions), ph = c.phaseFor(me, done.length);
     return c.typeOn(me, ph, today) ??
         (c.needsDoctor(me)
             ? 'cardio'

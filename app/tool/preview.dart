@@ -6,6 +6,7 @@ import 'package:first_rep/three/bag.dart';
 import 'package:first_rep/three/barbell.dart';
 import 'package:first_rep/three/figure.dart';
 import 'package:first_rep/three/gym.dart';
+import 'package:first_rep/three/shelf.dart';
 import 'package:first_rep/three/stage.dart';
 import 'package:first_rep/three/view.dart';
 
@@ -32,13 +33,16 @@ class Dev extends StatelessWidget {
         'bar' => BarbellShow(int.parse(q['done'] ?? '2'), 3),
         'bag' => BagShow(const ['shoes', 'clothes', 'towelbig', 'lock', 'bottle', 'bag', 'shower'], (q['have'] ?? '').split(',').toSet()),
         'gym' => GymShow(int.parse(q['step'] ?? '0')),
+        'shelf' => ShelfShow(15, at: int.parse(q['step'] ?? '0')),
         _ => StageShow(q['ex'] ?? 'row', who: Who.values.byName(q['who'] ?? 'man'), step: double.parse(q['s'] ?? '5'), weight: double.parse(q['w'] ?? '20'))
           ..scrub = q['t'] == null ? null : double.parse(q['t']!)
           ..speed = double.parse(q['speed'] ?? '1')
           ..near = q['near']
-          ..close = q['bg'] != null
+          ..close = q['bg'] != null || q['close'] != null
+          ..muscleLook = q['look'] == '1'
           ..focus = q['m']
           ..back = q['back'] != null
+          ..face = q['face'] == null ? null : Face.values.byName(q['face']!)
           ..spot = Spot.values.byName(q['spot'] ?? 'move')
           ..restLeft = (() => double.parse(q['left'] ?? '0')),
       }, label: 'test'),

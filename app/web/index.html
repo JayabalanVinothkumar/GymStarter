@@ -22,6 +22,18 @@
     #start i { width: 74px; height: 74px; box-sizing: border-box; border-radius: 50%; border: 17px solid #ff4a1c; border-top-color: #16181a; border-top-color: light-dark(#16181a, #f1f3f4); animation: turn 1.1s linear infinite }
     @keyframes turn { to { transform: rotate(1turn) } }
     @media (prefers-reduced-motion: reduce) { #start i { animation: none } }
+    #paper { display: none }
+    @media print {
+      html, body { height: auto; background: #fff; overflow: visible !important; position: static !important }
+      body > *:not(#paper) { display: none !important }
+      #paper { display: block; color: #000; font: 11pt/1.4 system-ui, sans-serif }
+      #paper h1 { font-size: 20pt; margin: 0 0 4pt }
+      #paper h2 { font-size: 13pt; margin: 14pt 0 2pt }
+      #paper section { break-inside: avoid }
+      #paper table { width: 100%; border-collapse: collapse; margin: 4pt 0 }
+      #paper td { border-bottom: 1px solid #bbb; padding: 3pt 6pt 3pt 0; vertical-align: top }
+      #paper td + td { width: 34%; }
+    }
   </style>
 </head>
 <body>

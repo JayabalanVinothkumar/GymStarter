@@ -19,6 +19,9 @@ enum Who { man, woman }
 
 /// The colours of a muscle by how hard it works: resting, steadying, helping, main.
 const muscleTones = [ui.Color(0xFFDFE0E1), ui.Color(0xFFF2CDC6), ui.Color(0xFFEA9F95), ui.Color(0xFFDB5B55)];
+
+/// The colours of the muscle look: resting muscles in red, working ones in gold.
+const restTone = ui.Color(0xFFA8433C), goldTones = [restTone, ui.Color(0xFFBE6A3C), ui.Color(0xFFDD9A35), ui.Color(0xFFFFC52E)];
 const _clay = ui.Color(0xFFEFE6DD), _boneTone = ui.Color(0xFFEDE8DF);
 
 /// Lengths of a figure in metres, from joint to joint. [sole] is the height of the ankle above the ground.
@@ -234,9 +237,29 @@ class Anatomy extends Figure {
 
   final _paint = <String, PhysicallyBasedMaterial>{};
 
+  /// Shows every muscle in red, with the working ones in gold, instead of the working ones alone on the bones.
+  bool whole = false;
+
+  void _all(Map<String, double> levels, double tension) {
+    final of = {
+      for (final e in levels.entries)
+        for (final p in muscles[e.key]!.parts) p: e.value,
+    };
+    for (final MapEntry(key: part, value: m) in _paint.entries) {
+      final n = _bones['m_$part']!;
+      n.visible = true;
+      if (const {'skel', 'head', 'hand'}.contains(part)) continue;
+      final l = (of[part] ?? 0).clamp(0.0, 3.0), k = math.min(2, l.floor());
+      final c = ui.Color.lerp(goldTones[k], goldTones[k + 1], l - k)!;
+      m.setBaseColor(ui.Color.lerp(restTone, c, l == 0 ? 0 : .7 + .3 * tension)!.toRgba());
+      if (n.morphTargetCount > 0) n.setMorphWeight(0, l == 0 ? 0 : tension);
+    }
+  }
+
   /// Shows the muscles in [levels] and the bones. A contracted muscle is shorter, so it gets thicker.
   @override
   void tone(Map<String, double> levels, double tension) {
+    if (whole) return _all(levels, tension);
     final on = {
       for (final e in levels.entries)
         if (e.value > 0) ...muscles[e.key]!.parts,

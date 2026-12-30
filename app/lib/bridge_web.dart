@@ -16,6 +16,8 @@ extension type _Js(JSObject _) implements JSObject {
   external void beep();
   external void tap();
   external void save(String name, String text);
+  external void share(String card);
+  external void printPage(String html);
   external JSPromise<JSString?> pick();
   external void started();
 }
@@ -49,6 +51,9 @@ class Bridge {
   static void tap() => _js.tap();
   static void open(String url) => web.window.open(url, '_blank', 'noopener');
   static void save(String name, String text) => _js.save(name, text);
+  /// Shares a picture made from [card]: {title, sub, blocks: [{h, lines}]} as JSON. Saves it where sharing is not possible.
+  static void share(String card) => _js.share(card);
+  static void printPage(String html) => _js.printPage(html);
   static Future<String?> pick() async => (await _js.pick().toDart)?.toDart;
   static void started() => _js.started();
 }

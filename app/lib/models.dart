@@ -11,6 +11,12 @@ const goals = {
   'fit': ('Get fitter', 'More stamina, less out of breath'),
   'health': ('Feel healthy', 'Move well, sleep better, less back trouble'),
 };
+const experience = {
+  'new': ('New to this', 'You start light and learn the moves first'),
+  'mid': ('More than 6 months', 'You skip the learning phase'),
+  'long': ('More than 2 years', 'Your sets and reps follow your goal from day one'),
+};
+const focuses = {'even': 'Everything', 'lower': 'Glutes and legs', 'upper': 'Upper body'};
 const bodyLimits = {'knee': 'Knees', 'back': 'Lower back', 'shoulder': 'Shoulders', 'wrist': 'Wrists'};
 const sessionTypes = {'full': 'Full body', 'upper': 'Upper body', 'lower': 'Lower body', 'cardio': 'Easy cardio'};
 
@@ -54,6 +60,10 @@ class Profile {
     this.ticks = const {},
     this.kit = const {},
     this.swaps = const {},
+    this.gear = 'gym',
+    this.exp = 'new',
+    this.focus = 'even',
+    this.lb = false,
   });
 
   factory Profile.from(String id, Json r) {
@@ -81,6 +91,10 @@ class Profile {
       cuisine: _pick(r['cuisine'], ['indian', 'europe', 'both'], 'both'),
       ticks: _flags(r['ticks']),
       kit: _flags(r['kit']),
+      gear: _pick(r['gear'], gears.keys, 'gym'),
+      exp: _pick(r['exp'], experience.keys, 'new'),
+      focus: _pick(r['focus'], focuses.keys, 'even'),
+      lb: r['lb'] == true,
       swaps: {
         for (final e in _obj(r['swaps']).entries)
           if (exercises.containsKey(e.key) && exercises.containsKey(e.value)) e.key: e.value as String,
@@ -89,6 +103,11 @@ class Profile {
   }
 
   final String id, name, sex, goal, active, start, diet, cuisine;
+  /// What there is to train with, how long someone has trained, and what gets extra sets.
+  final String gear, exp, focus;
+
+  /// Shows lifting weights in pounds. They are always saved in kilograms.
+  final bool lb;
   final double age, height;
 
   /// The trainer someone picked who prefers not to say their sex.
@@ -111,7 +130,8 @@ class Profile {
     'name': name, 'age': tidy(age), 'sex': sex, 'height': tidy(height), 'weight': tidy(weight),
     'target': target == null ? null : tidy(target!), 'goal': goal, 'active': active, 'days': days, 'mins': mins,
     'start': start, 'limits': limits, 'health': health, 'cleared': cleared, 'diet': diet, 'cuisine': cuisine,
-    'ticks': ticks, 'kit': kit, 'swaps': swaps, if (trainer != null) 'trainer': trainer, //
+    'ticks': ticks, 'kit': kit, 'swaps': swaps, if (trainer != null) 'trainer': trainer,
+    'gear': gear, 'exp': exp, 'focus': focus, 'lb': lb, //
   };
 }
 

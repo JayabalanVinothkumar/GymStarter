@@ -12,6 +12,9 @@ import 'kit.dart';
 import 'trainer.dart';
 import 'view.dart';
 
+/// Where to look from.
+enum Face { front, side, back }
+
 enum Spot { move, weight, rest }
 
 /// What the working muscles do.
@@ -61,10 +64,64 @@ class StageShow extends Show {
   String? focus;
 
   /// Colours the body by something else than the exercise, by level from 0 to 3.
-  Map<String, double>? tones;
+  Map<String, double>? get tones => _tones;
+  Map<String, double>? _tones;
+  set tones(Map<String, double>? t) {
+    _tones = t;
+    if (_built && t != null) trainer.tones = t;
+  }
+
+  /// Shows the figure without skin: red muscles, the working ones in gold.
+  bool muscleLook = false;
 
   /// Looks at the standing body from behind.
   bool back = false;
+
+  /// The side the camera looks from, or null for the best view of the exercise.
+  Face? get face => _face;
+  Face? _face;
+  set face(Face? f) {
+    _face = f;
+    _turn
+      ..angle = 0
+      ..speed = 0;
+  }
+
+  /// How much closer the camera is, from .6 to 1.8.
+  double get zoom => _zoom;
+  double _zoom = 1;
+  set zoom(double z) => _zoom = z.clamp(.6, 1.8);
+
+  /// The muscle under a point of the view, on the standing body. [x] and [y] go from 0 to 1.
+  String? muscleAt(double x, double y) {
+    final cam = shot.camera(aspect), look = (cam.target - cam.position).normalized();
+    final right = look.cross(Vector3(0, 1, 0)).normalized(), up = right.cross(look), t = math.tan(.55 / 2);
+    final seen = look.x < 0 ? 1 : -1; // the front of the body is at +x
+    String? best;
+    var least = .11;
+    for (final (id, face, high, wide) in _spots) {
+      if (face == -seen) continue;
+      for (final s in [-1.0, 1.0]) {
+        final d = Vector3(.08 * seen, high, wide * s) - cam.position, depth = d.dot(look);
+        final px = .5 + d.dot(right) / (depth * t * aspect) / 2, py = .5 - d.dot(up) / (depth * t) / 2;
+        final off = math.sqrt(math.pow((px - x) * aspect, 2) + math.pow(py - y, 2)) * depth * t * 2;
+        if (off < least) {
+          least = off;
+          best = id;
+        }
+      }
+    }
+    return best;
+  }
+
+  /// Muscles on the standing body: 1 seen from the front, -1 from the back, 0 both, then height and distance from the middle.
+  static const _spots = [
+    ('chest', 1, 1.36, .09), ('front', 1, 1.44, .19), ('side', 0, 1.42, .24), ('biceps', 1, 1.24, .27), ('forearms', 0, 1.02, .33), //
+    ('abs', 1, 1.2, .03), ('abs', 1, 1.08, .03), ('obliques', 1, 1.14, .13), ('hipflexors', 1, .96, .1), ('quads', 1, .78, .13), ('quads', 1, .64, .12), //
+    ('adductors', 1, .8, .04), ('shins', 1, .34, .12), ('shins', 1, .24, .12), ('upperback', -1, 1.5, .06), ('upperback', -1, 1.38, .06), ('rear', -1, 1.42, .19), //
+    ('triceps', -1, 1.25, .27), ('lats', -1, 1.24, .12), ('lowerback', -1, 1.1, .04), ('glutes', -1, .93, .09), ('hams', -1, .74, .11), ('hams', -1, .62, .11), //
+    ('calves', -1, .38, .11), ('calves', -1, .28, .11),
+  ];
 
   /// How fast the rep plays. 1 is a normal, controlled rep.
   double speed = 1;
@@ -90,7 +147,7 @@ class StageShow extends Show {
   @override
   void build() {
     trainer = Trainer(mats, id, who: who);
-    if (tones != null) trainer.tones = tones!;
+    if (_tones != null) trainer.tones = _tones!;
     _built = true;
     scene
       ..add(trainer.root)
@@ -203,6 +260,7 @@ class StageShow extends Show {
     }
     trainer
       ..focus = spot == Spot.move ? focus : null
+      ..muscleLook = muscleLook
       ..pose(at);
     if (playing && !still && spot == Spot.move) trainer.run(time);
     _turn.tick(dt);
@@ -217,6 +275,8 @@ class StageShow extends Show {
     final turn = still ? 0.0 : math.pow(math.max(0, left), 1.35) * .42;
     _coin.rotation = Quaternion.axisAngle(v3(0, 1, 0), .35 * math.min(1, left / 4) + turn) * Quaternion.axisAngle(v3(1, 0, 0), still ? 0 : .10 * math.min(1, left / 8));
 
+    _coin.visible = spot == Spot.rest || left > 0;
+    _rack.visible = spot == Spot.weight || _cam != null && _cam!.x > .6;
     final goal = _goal();
     _cam = _cam == null || still ? goal : _cam!.mix(goal, 1 - math.exp(-5.5 * dt));
     _placeGuides();
@@ -241,7 +301,15 @@ class StageShow extends Show {
   /// Moves the camera to one bone, for checks.
   String? near;
 
-  Shot _goal() => switch (spot) {
+  Shot _goal() {
+    final s = _aim();
+    if (spot != Spot.move || focus != null || (_face == null && _zoom == 1)) return s;
+    final yaw = switch (_face) { Face.front => 1.5, Face.side => .02, Face.back => -1.5, null => s.yaw };
+    // From the front the camera aims at the trainer, not at the machine.
+    return Shot(_face == null || _face == Face.side ? s.x : 0, s.y, s.z, dist: s.dist / _zoom, yaw: yaw, lift: s.lift);
+  }
+
+  Shot _aim() => switch (spot) {
     _ when near != null => () {
       final p = trainer.body.at(near!);
       return Shot(p.x, p.y, p.z, dist: .9, yaw: trainer.view, lift: .2);

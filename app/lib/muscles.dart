@@ -4,6 +4,8 @@
 /// They are not measurements.
 library;
 
+import 'more.dart';
+
 class Muscle {
   const Muscle(this.name, this.de, this.parts, this.does, this.yaw, this.at);
   final String name, de;
@@ -39,7 +41,11 @@ const muscles = <String, Muscle>{
 };
 
 /// How hard each exercise works a muscle, from 3 to 1.
-const work = <String, Map<String, int>>{
+final work = <String, Map<String, int>>{
+  for (final e in moreExercises.entries) e.key: (e.value['m'] as Map).cast<String, int>(),
+  ..._work,
+};
+const _work = <String, Map<String, int>>{
   'legpress': {'quads': 3, 'glutes': 2, 'adductors': 2, 'hams': 1, 'calves': 1},
   'goblet': {'quads': 3, 'glutes': 3, 'adductors': 2, 'abs': 1, 'lowerback': 1, 'upperback': 1, 'biceps': 1},
   'stepup': {'quads': 3, 'glutes': 3, 'hams': 1, 'calves': 1},
@@ -64,7 +70,8 @@ const work = <String, Map<String, int>>{
 };
 
 /// What you get from it after some weeks.
-const gain = <String, String>{
+final gain = <String, String>{..._gain, for (final e in moreExercises.entries) e.key: e.value['gain'] as String};
+const _gain = <String, String>{
   'legpress': 'Stronger legs for stairs, hills and getting up from low seats.',
   'goblet': 'Legs, hips and trunk learn to work together, as they do when you lift a box.',
   'stepup': 'Each leg gets strong on its own, which makes stairs easier.',
@@ -114,4 +121,10 @@ Map<String, double> setsPerMuscle(Iterable<(String, int)> done) {
     }
   }
   return out;
+}
+
+/// The main muscles of a workout, most used first.
+List<String> mainMuscles(Iterable<String> ids) {
+  final sum = setsPerMuscle([for (final i in ids) (i, 1)]), keys = sum.keys.toList();
+  return keys..sort((a, b) => sum[b]!.compareTo(sum[a]!));
 }

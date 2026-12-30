@@ -1,7 +1,31 @@
 /// All the content of First Rep. Plain data, no logic.
 library;
 
-const Map<String, Map<String, dynamic>> exercises = {
+import 'more.dart';
+import 'muscles.dart';
+
+/// Every exercise, the first set and the later ones.
+final Map<String, Map<String, dynamic>> exercises = {
+  ..._first,
+  for (final e in moreExercises.entries)
+    e.key: {
+      ...e.value,
+      'works': [for (final (i, (k, _)) in workOf(e.key).where((m) => m.$2 == 3).indexed) i == 0 ? muscles[k]!.name : muscles[k]!.name.toLowerCase()].join(', '),
+    },
+};
+
+/// What you need for an exercise: none, db (dumbbells) or gym.
+String gearOf(String id) => exercises[id]!['gear'] ?? _gear[id] ?? 'gym';
+const _gear = {
+  'pushup': 'none', 'stepup': 'none', 'bridge': 'none', 'calf': 'none', 'deadbug': 'none', 'plank': 'none', 'balance': 'none', //
+  'goblet': 'db', 'rdl': 'db', 'curl': 'db',
+};
+const gears = {'none': 'No equipment', 'db': 'Dumbbells', 'gym': 'Full gym'};
+
+/// Whether an exercise can be done with this equipment.
+bool hasGear(String gear, String id) => gears.keys.toList().indexOf(gearOf(id)) <= gears.keys.toList().indexOf(gear);
+
+const Map<String, Map<String, dynamic>> _first = {
   'legpress': {
     'n': 'Leg press',
     'de': 'Beinpresse',

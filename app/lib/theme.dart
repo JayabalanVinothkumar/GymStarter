@@ -4,7 +4,6 @@ library;
 import 'package:material_ui/material_ui.dart';
 
 import 'bridge.dart';
-import 'state.dart';
 
 const accent = Color(0xFFFF4A1C), onAccent = Color(0xFF16181A);
 
@@ -150,11 +149,11 @@ class LinkText extends StatelessWidget {
     onTap: onTap,
     child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Container(
+      child: Align(alignment: Alignment.centerLeft, widthFactor: 1, heightFactor: 1, child: Container(
         padding: const EdgeInsets.only(bottom: 2),
         decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: accent, width: 2.5))),
         child: Text(text, style: context.h3.copyWith(fontSize: 16)),
-      ),
+      )),
     ),
   );
 }
@@ -429,7 +428,7 @@ class MovePic extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(14),
-    child: Image.asset('assets/moves/${app.woman ? 'woman' : 'man'}/$id.webp', width: 60, height: 60, excludeFromSemantics: true),
+    child: Image.asset('assets/moves/$id.webp', width: 60, height: 60, excludeFromSemantics: true),
   );
 }
 
@@ -470,4 +469,54 @@ void toast(BuildContext c, String t) => ScaffoldMessenger.of(c)
 class Watch extends InheritedNotifier<Listenable> {
   const Watch({super.key, required super.notifier, required super.child});
   static void on(BuildContext c) => c.dependOnInheritedWidgetOfExactType<Watch>();
+}
+
+/// A line that opens to show more.
+class Fold extends StatefulWidget {
+  const Fold(this.title, {super.key, required this.child, this.open = false});
+  final String title;
+  final Widget child;
+  final bool open;
+  @override
+  State<Fold> createState() => _FoldState();
+}
+
+class _FoldState extends State<Fold> {
+  late bool _open = widget.open;
+  @override
+  void didUpdateWidget(Fold old) {
+    super.didUpdateWidget(old);
+    if (old.open && !widget.open) _open = false; // the first set is done, they know it now
+  }
+
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(top: 10),
+    decoration: BoxDecoration(color: context.tone.card, borderRadius: BorderRadius.circular(20)),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          expanded: _open,
+          child: Press(
+            onTap: () => setState(() => _open = !_open),
+            sink: .985,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(children: [
+                Expanded(child: Text(widget.title, style: context.h3)),
+                AnimatedRotation(turns: _open ? .5 : 0, duration: const Duration(milliseconds: 220), child: Icon(Icons.expand_more_rounded, color: context.tone.ink)),
+              ]),
+            ),
+          ),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: _open ? Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 18), child: widget.child) : const SizedBox(width: double.infinity),
+        ),
+      ],
+    ),
+  );
 }

@@ -1,6 +1,8 @@
 /// Short questions that come up from the bottom of the screen.
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,6 +10,7 @@ import '../bridge.dart';
 import '../coach.dart' as c;
 import '../data.dart';
 import '../models.dart';
+import '../muscles.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../words.dart';
@@ -129,21 +132,52 @@ void askFeeling(BuildContext context) {
   ]);
 }
 
-void askSwap(BuildContext context, String id) {
-  final e = exercises[id]!, now = app.me.swaps[id], fits = [for (final a in e['alt'] as List) if (c.allowed(app.me, a)) a as String];
-  void set(BuildContext cx, String? to) {
-    app.swap(id, to);
-    toast(context, to == null ? 'Original exercise is back' : 'Swapped for ${nameOf(to).toLowerCase()}');
-    _pop(cx);
-  }
+/// Whether an exercise is in the workouts of this week.
+bool planned(String id) => c.week(app.me, app.sessions, app.today).days.any((d) => d.type != null && c.workout(app.me, app.sessions, d.type!, null, app.today).items.any((i) => i.id == id)) || plannedIds().contains(id);
 
-  ask(context, 'Swap ${nameOf(id).toLowerCase()}', (c) => [
-    Text('The new exercise takes its place in every workout.', style: c.soft),
+/// Every exercise in the next two weeks of the plan, in order.
+Set<String> plannedIds() {
+  final weeks = c.program(app.me, app.sessions, app.today), now = weeks.indexWhere((w) => w.now);
+  return {for (final w in weeks.skip(math.max(0, now)).take(2)) for (final k in w.workouts) for (final i in k.items) i.id};
+}
+
+void _swapped(BuildContext context, BuildContext sheet, String base, String? to) {
+  app.swap(base, to == base ? null : to);
+  toast(context, to == null || to == base ? 'Original exercise is back' : 'Swapped for ${nameOf(to).toLowerCase()}');
+  _pop(sheet);
+}
+
+void askSwap(BuildContext context, String id) {
+  final base = c.baseOf(app.me, id), now = app.me.swaps[base];
+  ask(context, 'Swap ${nameOf(id).toLowerCase()}', (cx) => [
+    Text('The new exercise takes its place in every workout.', style: cx.soft),
     gap(14),
-    if (fits.isEmpty) Text('No other exercise fits your profile.', style: c.body),
-    for (final a in fits) Padding(padding: const EdgeInsets.only(bottom: 10), child: Choice(nameOf(a), now == a, () => set(c, a), sub: exercises[a]!['works'], wide: true)),
-    if (now != null) ...[Btn('Use the original again', () => set(c, null), kind: Kind.line), gap(10)],
-    Btn('Cancel', () => _pop(c), kind: Kind.line),
+    if (c.swapsFor(app.me, base).isEmpty) Text('No other exercise fits your profile.', style: cx.body),
+    for (final a in c.swapsFor(app.me, base)) Padding(padding: const EdgeInsets.only(bottom: 10), child: Choice(nameOf(a), now == a, () => _swapped(context, cx, base, a), sub: exercises[a]!['works'], wide: true)),
+    if (now != null) ...[Btn('Use ${nameOf(base).toLowerCase()} again', () => _swapped(context, cx, base, null), kind: Kind.line), gap(10)],
+    Btn('Cancel', () => _pop(cx), kind: Kind.line),
+  ]);
+}
+
+/// Puts an exercise that is not in the plan in the place of one that is.
+void askUse(BuildContext context, String id) {
+  final p = app.me, mine = {for (final (m, l) in workOf(id)) if (l == 3) m};
+  int same(String x) => workOf(x).where((m) => m.$2 == 3 && mine.contains(m.$1)).length;
+  final all = plannedIds().toList(), at = {for (final (i, x) in all.indexed) x: i};
+  all.sort((a, b) => same(b) != same(a) ? same(b) - same(a) : at[a]! - at[b]!);
+  final no = !c.allowed(p, id)
+      ? 'Your profile says this could hurt a sore spot, so the plan leaves it out. You can still look at it.'
+      : !hasGear(p.gear, id)
+      ? 'Your plan is made for ${gears[p.gear]!.toLowerCase()}. Change that in your profile to use this one.'
+      : null;
+  ask(context, no == null ? 'What should it replace?' : 'Not in this plan', (cx) => [
+    if (no != null) ...[Text(no, style: cx.body), gap(18)] else ...[
+      Text('Exercises for the same muscles come first.', style: cx.soft),
+      gap(14),
+      for (final a in all.take(8))
+        Padding(padding: const EdgeInsets.only(bottom: 10), child: Choice(nameOf(a), false, () => _swapped(context, cx, c.baseOf(app.me, a), id), sub: same(a) > 0 ? 'Works the same muscles' : exercises[a]!['works'], wide: true)),
+    ],
+    Btn(no == null ? 'Cancel' : 'OK', () => _pop(cx), kind: Kind.line),
   ]);
 }
 

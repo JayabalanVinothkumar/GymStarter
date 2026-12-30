@@ -6,14 +6,14 @@
       "family": "scene",
       "id": "assets/body/anatomy",
       "file": "scene.anatomy.025ee96a.fsceneb",
-      "stamp": "2645dd3c99b2084d",
+      "stamp": "242cbd230d005a94",
       "source": "assets/body/anatomy.glb"
     },
     {
       "family": "scene",
       "id": "assets/body/man",
       "file": "scene.man.2de4a3ae.fsceneb",
-      "stamp": "366437a33a1a5532",
+      "stamp": "afb30a9d0804973a",
       "source": "assets/body/man.glb"
     },
     {
@@ -27,7 +27,7 @@
       "family": "scene",
       "id": "assets/body/woman",
       "file": "scene.woman.ce326587.fsceneb",
-      "stamp": "95eb3d330e165d3e",
+      "stamp": "044e6fda579f9ce3",
       "source": "assets/body/woman.glb"
     },
     {

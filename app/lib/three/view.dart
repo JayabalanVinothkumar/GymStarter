@@ -60,7 +60,7 @@ abstract class Show {
 }
 
 class ShowView extends StatefulWidget {
-  const ShowView(this.create, {super.key, required this.label, this.vertical = false, this.onReady});
+  const ShowView(this.create, {super.key, required this.label, this.vertical = false, this.onReady, this.onTap});
 
   /// Makes the show once the engine is up.
   final Show Function() create;
@@ -69,6 +69,9 @@ class ShowView extends StatefulWidget {
   /// Also takes up and down drags. Otherwise those scroll the page.
   final bool vertical;
   final void Function(Show s)? onReady;
+
+  /// A tap, from 0 to 1 across and down.
+  final void Function(double x, double y)? onTap;
 
   @override
   State<ShowView> createState() => _ShowViewState();
@@ -155,6 +158,7 @@ class _ShowViewState extends State<ShowView> {
       child: ExcludeSemantics(
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
+          onTapUp: widget.onTap == null ? null : (d) => widget.onTap!(d.localPosition.dx / context.size!.width, d.localPosition.dy / context.size!.height),
           onHorizontalDragUpdate: widget.vertical ? null : (d) => s?.drag(d.delta.dx, 0),
           onHorizontalDragEnd: widget.vertical ? null : (d) => s?.release(d.velocity.pixelsPerSecond.dx),
           onPanUpdate: widget.vertical ? (d) => s?.drag(d.delta.dx, d.delta.dy) : null,

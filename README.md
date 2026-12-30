@@ -2,7 +2,9 @@
 
 A phone app for people starting at the gym: what to prepare, what to buy, what to do on day one, and a plan that adapts to the person.
 
-You learn each exercise from a 3D anatomy figure you can turn, slow down and pause. It is drawn like an anatomy sketch: red muscles swell as they contract, arrows show the way, and a tap shows one muscle on the bones. It shows which muscles work and how hard, and Your muscles shows what you trained in the last 7 days. You drag the pin on the weight stack, pack a 3D gym bag, and walk through the gym before day one. Every workout puts plates on your barbell.
+It has 80 exercises: at home without equipment, with dumbbells, or in the gym. You learn each one from a 3D figure you can turn, zoom, slow down and pause. Resting muscles are red, working ones turn gold, arrows show the way, and a tap shows one muscle on the bones. One button switches to a dressed man or woman.
+
+The plan follows your goal, equipment, experience and days. See 12 weeks ahead with the sets per muscle, swap exercises, share a week as a picture or print it all. Tap a muscle on the body to get exercises, a warm-up and a stretch. Log in kilograms or pounds, also by hand, and follow your streak and your estimated one-rep max. It shows which muscles work and how hard, and Your muscles shows what you trained in the last 7 days. You drag the pin on the weight stack, pack a 3D gym bag, and walk through the gym before day one. Every workout puts plates on your barbell.
 
 Made with Flutter for the web. No accounts, no tracking. Works offline once installed.
 
@@ -27,6 +29,8 @@ Do not edit the built files by hand. Phones download a release the next time the
 | File | What it does |
 |---|---|
 | `lib/data.dart` | Exercises, shopping list, day-one guide, German phrases, meals |
+| `lib/more.dart` | The second set of exercises, with their muscles and equipment |
+| `lib/guides.dart` | Warm-ups, stretches, questions and the reading shelf |
 | `lib/coach.dart` | Plan, next weights, safety limits, food targets, guide messages |
 | `lib/store.dart`, `lib/state.dart` | Saving, backup, restore, the workout in progress |
 | `lib/three/` | The 3D scenes: trainer and machines, barbell, bag, gym |

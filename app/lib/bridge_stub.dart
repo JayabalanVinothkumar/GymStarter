@@ -16,6 +16,8 @@ class Bridge {
   static void tap() {}
   static void open(String url) {}
   static void save(String name, String text) {}
+  static void share(String card) {}
+  static void printPage(String html) {}
   static Future<String?> pick() async => null;
   static void started() {}
 }

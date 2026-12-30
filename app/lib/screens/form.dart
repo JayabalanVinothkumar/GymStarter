@@ -4,6 +4,7 @@ library;
 import 'package:material_ui/material_ui.dart';
 
 import '../coach.dart' as c;
+import '../data.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -46,11 +47,11 @@ class _ProfileFormState extends State<ProfileForm> {
       d = {...e.toJson(), 'weight': kg(e.weight), 'trainer': e.trainer ?? 'f'};
       _noted = e.goal == 'lose';
     } else {
-      d = {'days': <int>[], 'mins': 45, 'start': c.addDays(app.today, 3), 'limits': <String>[], 'diet': 'all', 'cuisine': 'both', 'cleared': false};
+      d = {'gear': 'gym', 'exp': 'new', 'focus': 'even', 'days': <int>[], 'mins': 45, 'start': c.addDays(app.today, 3), 'limits': <String>[], 'diet': 'all', 'cuisine': 'both', 'cleared': false};
       // Someone who left halfway finds their answers again.
       if (saved is Map && saved['d'] is Map && saved['id'] == null) {
         final o = saved['d'] as Map;
-        for (final k in ['name', 'age', 'height', 'weight', 'target', 'sex', 'trainer', 'goal', 'active', 'diet', 'cuisine']) {
+        for (final k in ['name', 'age', 'height', 'weight', 'target', 'sex', 'trainer', 'goal', 'active', 'diet', 'cuisine', 'gear', 'exp', 'focus']) {
           if (o[k] is String && (o[k] as String).isNotEmpty) d[k] = o[k];
         }
         if (o['start'] is String && '${o['start']}'.compareTo(app.today) >= 0) d['start'] = o['start'];
@@ -137,7 +138,7 @@ class _ProfileFormState extends State<ProfileForm> {
       'name': name.length > 24 ? name.substring(0, 24) : name, 'age': _n('age')!.round(), 'sex': d['sex'], 'height': tidy(_n('height')!), 'weight': tidy(w),
       'target': d['goal'] == 'lose' && _n('target') != null ? tidy(_n('target')!) : null, 'goal': d['goal'], 'active': d['active'],
       'days': [...d['days'] as List]..sort(), 'mins': d['mins'], 'start': d['start'], 'limits': d['limits'], 'health': health,
-      'cleared': health && d['cleared'] == true, 'diet': d['diet'], 'cuisine': d['cuisine'], if (d['sex'] == 'x') 'trainer': d['trainer'] ?? 'f', //
+      'cleared': health && d['cleared'] == true, 'diet': d['diet'], 'cuisine': d['cuisine'], 'gear': d['gear'], 'exp': d['exp'], 'focus': d['focus'], if (d['sex'] == 'x') 'trainer': d['trainer'] ?? 'f', //
     }, newWeight: edit == null || kg(w) != kg(edit.weight));
     final nav = Navigator.of(context);
     if (edit != null) {
@@ -211,10 +212,17 @@ class _ProfileFormState extends State<ProfileForm> {
       _pick('goal', [for (final g in goals.entries) (g.key, g.value.$1, g.value.$2)], wide: true),
       if (d['goal'] == 'lose') ...[gap(8), _field('target', 'Target weight (optional)', unit: 'kg')],
       if (_note != null) Note(body: _note!),
+      _q('Train one part more?', 'It gets extra sets. The rest still gets its share.'),
+      _pick('focus', [for (final e in focuses.entries) (e.key, e.value, null)]),
     ],
     2 => [
-      Text('Your week', style: context.h1),
+      Text('Your training', style: context.h1),
       gap(10),
+      _q('What can you train with?'),
+      _pick('gear', [for (final e in gears.entries) (e.key, e.value, null)]),
+      gap(10),
+      _q('How long have you been lifting?'),
+      _pick('exp', [for (final e in experience.entries) (e.key, e.value.$1, e.value.$2)], wide: true),
       _q('Which days can you train?', 'Two or three is a great start. Leave at least two days free.'),
       Row(
         children: [
@@ -237,10 +245,10 @@ class _ProfileFormState extends State<ProfileForm> {
         ],
       ),
       gap(10),
-      _q('How long per visit?', 'Without changing and showering.'),
+      _q(d['gear'] == 'gym' ? 'How long per visit?' : 'How long per workout?', 'Without changing and showering.'),
       _pick('mins', const [(30, '30 min', null), (45, '45 min', null), (60, '60 min', null)]),
       gap(10),
-      _q('First visit'),
+      _q(d['gear'] == 'gym' ? 'First visit' : 'First workout'),
       Rows([RowItem(longDate(d['start']), onTap: _date, end: 'Change')]),
       gap(10),
       _q('How active are you today?'),

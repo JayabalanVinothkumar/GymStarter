@@ -6,6 +6,7 @@ import 'dart:math' as math;
 
 import 'data.dart';
 import 'models.dart';
+import 'muscles.dart';
 
 // ---------- dates, always local, as yyyy-mm-dd ----------
 String ymd(DateTime d) =>
@@ -90,6 +91,10 @@ Phase phase(int n) => n < 6
     ? (id: 'build', name: 'Build', from: 6, to: 24)
     : (id: 'push', name: 'Push', from: 24, to: null);
 
+/// Lifting workouts someone has behind them, with a head start for those who trained before.
+int doneFor(Profile p, int n) => n + const {'new': 0, 'mid': 6, 'long': 24}[p.exp]!;
+Phase phaseFor(Profile p, int n) => phase(doneFor(p, n));
+
 /// Session type for each chosen weekday, in week order.
 List<String> slots(Profile p, Phase ph) {
   final n = p.days.length;
@@ -136,6 +141,73 @@ const _slot = {
   'calf': ['calf'],
   'bal': ['balance'],
 };
+
+/// Without equipment.
+const _slotNone = {
+  'quad': ['squat', 'splitsquat', 'bridge'],
+  'quad2': ['lunge', 'stepup', 'onelegbridge'],
+  'hinge': ['goodmorning', 'onelegbridge'],
+  'ham': ['onelegbridge', 'bridge'],
+  'glute': ['bridge', 'onelegbridge'],
+  'push': ['pushup', 'kneepushup', 'floorpushup'],
+  'vpush': ['pike', 'pronepull'],
+  'hpull': ['pronepull', 'birddog'],
+  'vpull': ['pronepull', 'superman', 'birddog'],
+  'rear': ['pronepull', 'birddog'],
+  'bi': ['birddog', 'reversecrunch'],
+  'tri': ['dip', 'climber', 'reversecrunch'],
+  'core': ['deadbug', 'plank'],
+  'core2': ['plank', 'deadbug'],
+  'calf': ['calf'],
+  'bal': ['balance'],
+};
+
+/// With dumbbells, no bench needed.
+const _slotBells = {
+  'quad': ['goblet', 'dblunge', 'squat', 'dbthrust', 'bridge'],
+  'quad2': ['dblunge', 'sumo', 'dbstepup', 'dbthrust', 'bridge'],
+  'hinge': ['rdl', 'dbthrust', 'bridge'],
+  'ham': ['onelegbridge', 'bridge'],
+  'glute': ['dbthrust', 'bridge'],
+  'push': ['floorpress', 'pushup'],
+  'vpush': ['dbshoulder', 'reversefly', 'shrug'],
+  'hpull': ['dbrow', 'reversefly', 'pronepull'],
+  'vpull': ['dbrow', 'pullover', 'pronepull'],
+  'rear': ['reversefly', 'pronepull'],
+  'bi': ['curl', 'hammer'],
+  'tri': ['overhead', 'kickback', 'dip'],
+  'core': ['deadbug', 'plank'],
+  'core2': ['plank', 'deadbug'],
+  'calf': ['dbcalf', 'calf'],
+  'bal': ['balance'],
+};
+
+/// In a gym, for people who trained before. What is missing here comes from the first list.
+const _slotBar = {
+  'quad': ['bbsquat', 'legpress', 'goblet', 'stepup', 'bridge'],
+  'quad2': ['legpress', 'legext', 'bulgarian', 'abductor'],
+  'hinge': ['rdl', 'pullthrough', 'hipthrust'],
+  'glute': ['hipthrust', 'bridge'],
+  'push': ['bbbench', 'chestpress', 'pushup'],
+  'vpush': ['dbshoulder', 'facepull'],
+  'hpull': ['bbrow', 'row'],
+  'calf': ['seatedcalf', 'calf'],
+};
+
+List<String> _options(Profile p, String slot) => switch (p.gear) {
+  'none' => _slotNone[slot]!,
+  'db' => _slotBells[slot]!,
+  _ => (p.exp == 'new' ? null : _slotBar[slot]) ?? _slot[slot]!,
+};
+
+/// What gets extra work first when someone wants more for one half of the body.
+const _extra = {'lower': ['glute', 'hinge', 'quad2'], 'upper': ['push', 'hpull', 'vpush']};
+const _halves = {
+  'lower': {'quads', 'hams', 'glutes', 'adductors', 'calves'},
+  'upper': {'chest', 'front', 'side', 'rear', 'biceps', 'triceps', 'upperback', 'lats'},
+};
+bool _inFocus(Profile p, String id) => p.focus != 'even' && workOf(id).any((m) => m.$2 == 3 && _halves[p.focus]!.contains(m.$1));
+
 const _days = {
   'learn': {
     'A': ['quad', 'push', 'hpull', 'core', 'ham', 'bi', 'calf'],
@@ -156,6 +228,20 @@ const _days = {
 };
 
 bool allowed(Profile p, String id) => !(exercises[id]!['avoid'] as List).any(p.limits.contains);
+
+/// The exercise of the plan that [id] stands in for, or [id] itself.
+String baseOf(Profile p, String id) => p.swaps.entries.where((e) => e.value == id).firstOrNull?.key ?? id;
+
+/// Exercises that can stand in for [id]: the hand-picked ones, then others for the same main muscle.
+List<String> swapsFor(Profile p, String id) {
+  final mine = {for (final (m, l) in workOf(id)) if (l == 3) m};
+  int shared(String x) => workOf(x).where((m) => m.$2 == 3 && mine.contains(m.$1)).length;
+  final near = [for (final x in exercises.keys) if (shared(x) > 0) x]..sort((a, b) => shared(b) != shared(a) ? shared(b) - shared(a) : exercises.keys.toList().indexOf(a) - exercises.keys.toList().indexOf(b));
+  return {...(exercises[id]!['alt'] as List? ?? const []).cast<String>(), ...near}
+      .where((x) => x != id && allowed(p, x) && hasGear(p.gear, x) && !(exercises[x]!['min'] != null && p.exp == 'new'))
+      .take(7)
+      .toList();
+}
 
 /// Minutes of cardio after lifting.
 int cardioMin(Profile p) {
@@ -191,8 +277,10 @@ List<int> _reps(Profile p, Phase ph, Map<String, dynamic> ex) {
 int _setsFor(Profile p, Phase ph) => ph.id == 'learn' || p.mins <= 30 ? 2 : 3;
 
 /// The full workout for a session type. [feel] is good, tired, sore or null.
-Workout workout(Profile p, List<Session> sessions, String type, String? feel, String today) {
-  final l = lifts(sessions), ph = phase(l.length);
+/// [ph] and [turn] plan ahead: the phase then, and how many workouts of this type come before it.
+Workout workout(Profile p, List<Session> sessions, String type, String? feel, String today, {Phase? ph, int? turn}) {
+  final l = lifts(sessions);
+  ph ??= phaseFor(p, l.length);
   if (type == 'cardio') {
     return Workout(
       type: type,
@@ -202,31 +290,49 @@ Workout workout(Profile p, List<Session> sessions, String type, String? feel, St
       warm: 3,
     );
   }
-  final variant = l.where((s) => s.type == type).length.isOdd ? 'B' : 'A';
+  final variant = (turn ?? l.where((s) => s.type == type).length).isOdd ? 'B' : 'A';
   final list = [..._days[type == 'full' && ph.id == 'learn' ? 'learn' : type]![variant]!];
+  if (type == 'full' && p.focus != 'even') {
+    // One more exercise for the chosen half, near the start.
+    final add = _extra[p.focus]!.where((s) => !list.take(3).contains(s)).firstOrNull;
+    if (add != null) {
+      list
+        ..remove(add)
+        ..insert(2, add);
+    }
+  }
   if (p.age >= 65) list.insert(3, 'bal');
   final ids = <String>[];
   for (final s in list) {
     if (ids.length >= _count(p)) break;
     String? id;
-    for (final x in _slot[s]!) {
+    for (final x in _options(p, s)) {
       if (allowed(p, x) && !ids.contains(x)) {
         id = x;
         break;
       }
     }
     final sw = id == null ? null : p.swaps[id];
-    if (sw != null && exercises.containsKey(sw) && allowed(p, sw) && !ids.contains(sw)) id = sw;
+    if (sw != null && exercises.containsKey(sw) && allowed(p, sw) && hasGear(p.gear, sw) && !ids.contains(sw)) id = sw;
     if (id != null) ids.add(id);
+  }
+  if (p.gear != 'gym' || p.exp != 'new') {
+    // Little equipment and a sore spot can leave a short list. Fill it with what still fits.
+    for (final id in exercises.keys) {
+      if (ids.length >= math.min(4, _count(p))) break;
+      final main = [for (final (m, l) in workOf(id)) if (l == 3) m];
+      final half = type == 'full' || main.any((m) => _halves[type]!.contains(m) || const {'abs', 'lowerback'}.contains(m));
+      if (half && allowed(p, id) && hasGear(p.gear, id) && !ids.contains(id) && id != 'balance') ids.add(id);
+    }
   }
   final tired = feel == 'tired' || feel == 'sore';
   final items = [
     for (final id in ids)
       () {
-        final ex = exercises[id]!, r = _reps(p, ph, ex), big = ex['big'] != null;
+        final ex = exercises[id]!, r = _reps(p, ph!, ex), big = ex['big'] != null;
         return WorkoutItem(
           id: id,
-          sets: math.max(tired ? 1 : 2, _setsFor(p, ph) - (tired ? 1 : 0)),
+          sets: math.max(tired ? 1 : 2, _setsFor(p, ph) - (tired ? 1 : 0)) + (!tired && _inFocus(p, id) ? 1 : 0),
           reps: r,
           rest: p.goal == 'strong' && big && ph.id != 'learn'
               ? 150
@@ -256,7 +362,10 @@ int minutes(Workout w) {
 }
 
 // ---------- weights ----------
-double _round(double w, double step) => math.max(step, (w / step).round() * step);
+double _round(double w, double step, double low) => math.max(low, (w / step).round() * step);
+
+/// The lightest weight there is, such as the empty bar.
+double lightest(Map<String, dynamic> ex) => ((ex['min'] ?? ex['step']) as num).toDouble();
 
 double firstWeight(Profile p, Map<String, dynamic> ex) {
   var f = (ex['start'] as num).toDouble();
@@ -272,8 +381,9 @@ double firstWeight(Profile p, Map<String, dynamic> ex) {
     f *= .9;
   }
   if (p.active == 'low') f *= .85;
+  f *= const {'new': 1.0, 'mid': 1.2, 'long': 1.4}[p.exp]!;
   final kg = math.min(p.weight, 25 * math.pow(p.height / 100, 2)); // do not scale up with extra body weight
-  return math.max(step, (kg * f / step).floor() * step);
+  return math.max(lightest(ex), (kg * f / step).floor() * step);
 }
 
 /// Earlier sessions with this exercise, oldest first.
@@ -314,11 +424,16 @@ Load loadFor(Profile p, List<Session> sessions, String id, List<int> r, String t
       0,
       math.max(inc, n),
       n > lo ? 'up' : 'same',
-      n > lo ? 'A little more than last time.' : 'Top of the range. Slow each rep down to make it harder.',
+      n > lo
+          ? 'A little more than last time.'
+          : ex['harder'] != null && allowed(p, ex['harder']) && hasGear(p.gear, ex['harder'])
+          ? 'Top of the range. Ready for the next step: ${exercises[ex['harder']]!['n'].toLowerCase()}. Swap it in below.'
+          : 'Top of the range. Slow each rep down to make it harder.',
     );
   }
   final step = (ex['step'] as num).toDouble();
-  Load at(double x, String k, String why) => Load(_round(x, step), r[0], k, why);
+  final low = lightest(ex);
+  Load at(double x, String k, String why) => Load(_round(x, step, low), r[0], k, why);
   if (last.e.pain) return at(w * .8, 'down', 'It hurt last time. Go much lighter, or swap it.');
   if (gap > 21) return at(w * .8, 'down', 'It has been $gap days. Start about 20% lighter.');
   if (gap > 10) return at(w * .9, 'down', 'It has been $gap days. Start a bit lighter.');
@@ -328,8 +443,8 @@ Load loadFor(Profile p, List<Session> sessions, String id, List<int> r, String t
     return Load(w + step * jump, r[0], 'up', 'You did $lo reps in every set. Time for more weight.');
   }
   if (eff == 'hard' && (lo < r[0] || (prev != null && prev.e.eff == 'hard' && topWeight(prev.e) >= w))) {
-    final d = math.min(w - step, _round(w * .9, step));
-    return d >= step
+    final d = math.min(w - step, _round(w * .9, step, low));
+    return d >= low
         ? Load(d, r[0], 'down', 'Last time was too hard. Lighter, with clean reps.')
         : at(w, 'same', 'Lightest setting. Do fewer reps if you need to.');
   }
@@ -389,7 +504,7 @@ double? trend(List<Weight> ws, String today) {
 typedef WeekDay = ({String date, String? type, List<Session> done, bool past, bool today});
 
 ({List<WeekDay> days, int done, int goal}) week(Profile p, List<Session> sessions, String today, [String? show]) {
-  final m = monday(show ?? today), ph = phase(lifts(sessions).length);
+  final m = monday(show ?? today), ph = phaseFor(p, lifts(sessions).length);
   return (
     days: [
       for (var i = 0; i < 7; i++)
@@ -411,7 +526,7 @@ typedef WeekDay = ({String date, String? type, List<Session> done, bool past, bo
 
 /// Next planned training date from [today] on.
 ({String date, String type})? next(Profile p, List<Session> sessions, String today) {
-  final ph = phase(lifts(sessions).length), from = p.start.compareTo(today) > 0 ? p.start : today;
+  final ph = phaseFor(p, lifts(sessions).length), from = p.start.compareTo(today) > 0 ? p.start : today;
   for (var i = 0; i < 8; i++) {
     final d = addDays(from, i), t = typeOn(p, ph, d);
     if (t != null && !sessions.any((s) => s.date == d)) return (date: d, type: t);
@@ -458,14 +573,14 @@ List<Advice> advise(Profile p, List<Session> sessions, List<Weight> ws, String t
       );
     }
   }
-  if (last != null && l.length == 6) {
+  if (last != null && l.length == 6 && p.exp == 'new') {
     say(
       'You finished the Learn phase',
       'You know the movements now. From here you do more sets and the weights start to climb.',
       'tab:plan',
     );
   }
-  if (l.length == 24) {
+  if (l.length == 24 && p.exp == 'new') {
     say(
       '24 workouts done',
       'Your plan now follows your goal fully. A good moment to have a trainer check your technique once.',
@@ -535,4 +650,91 @@ List<Advice> advise(Profile p, List<Session> sessions, List<Weight> ws, String t
     say('Add balance', 'Your sessions include balance work. Try to do some on three days a week, also at home.');
   }
   return out;
+}
+
+// ---------- the plan, 12 weeks at a time ----------
+typedef PlanWeek = ({int n, Phase phase, String note, List<Workout> workouts, int sets, Map<String, double> muscles, bool done, bool now});
+
+/// The 12 weeks around the current one. Weeks are counted in workouts, not dates, so nobody falls behind.
+List<PlanWeek> program(Profile p, List<Session> sessions, String today) {
+  final n = lifts(sessions).length, out = <PlanWeek>[], turns = <String, int>{};
+  var at = 0, now = -1;
+  for (var w = 1; w <= 600; w++) {
+    final ph = phaseFor(p, at), types = slots(p, ph), first = at, work = <Workout>[];
+    for (final t in types) {
+      work.add(workout(p, sessions, t, null, today, ph: ph, turn: turns[t] ?? 0));
+      turns[t] = (turns[t] ?? 0) + 1;
+      if (t != 'cardio') at++;
+    }
+    final here = now < 0 && (n < at || at == first);
+    if (here) now = w;
+    out.add((
+      n: w,
+      phase: ph,
+      note: _weekNote(p, ph, w, at == first),
+      workouts: work,
+      sets: work.fold(0, (s, k) => s + k.items.fold(0, (s, i) => s + i.sets)),
+      muscles: setsPerMuscle([for (final k in work) for (final i in k.items) (i.id, i.sets)]),
+      done: now < 0,
+      now: here,
+    ));
+    if (now > 0 && w % 12 == 0) break;
+  }
+  return out.sublist(math.max(0, out.length - 12));
+}
+
+String _weekNote(Profile p, Phase ph, int w, bool onlyCardio) {
+  if (onlyCardio) return 'Easy cardio until your doctor clears you to lift.';
+  if (ph.id == 'learn') {
+    return w == 1
+        ? 'Learn the moves. Stop every set with 3 to 4 good reps left.'
+        : 'Same moves, cleaner reps. Small weight steps are fine.';
+  }
+  if (w % 4 == 0) return 'Feeling worn out? Choose "Tired" before your workouts this week. You do one set fewer and come back fresher.';
+  if (ph.id == 'build') return 'Stop with 2 to 3 reps left. Add weight when every set reaches the top number.';
+  return switch (p.goal) {
+    'strong' => 'Fewer reps, heavier weights, longer rests on the big exercises. Keep 1 to 2 good reps in reserve.',
+    'fit' => 'More reps, short rests, and your cardio at the end.',
+    _ => 'Keep 1 to 2 good reps in reserve. Beat one number from last week.',
+  };
+}
+
+/// How much work a muscle gets in a week. A rule of thumb from training studies, not a limit.
+String zone(double sets) => sets < 4 ? 'Light' : sets < 10 ? 'Good' : sets <= 20 ? 'High' : 'Very high';
+
+// ---------- progress ----------
+/// The most someone could probably lift once, from a set of several reps (Epley's formula). Good up to about 12 reps.
+double oneRep(SetLog s) => s.r <= 1 ? s.w : s.w * (1 + math.min(s.r, 15) / 30);
+double bestOneRep(SessionExercise e) => e.sets.map(oneRep).reduce(math.max);
+
+/// Weeks in a row with at least one workout. The current week counts once you trained in it.
+int streak(List<Session> sessions, String today) {
+  final weeks = {for (final s in sessions) monday(s.date)};
+  var at = monday(today), n = 0;
+  if (!weeks.contains(at)) at = addDays(at, -7);
+  while (weeks.contains(at)) {
+    n++;
+    at = addDays(at, -7);
+  }
+  return n;
+}
+
+/// Workouts in each of the last [count] weeks, oldest first.
+List<int> weekCounts(List<Session> sessions, String today, [int count = 12]) => [
+  for (var i = count - 1; i >= 0; i--)
+    () {
+      final m = addDays(monday(today), -7 * i);
+      return sessions.where((s) => monday(s.date) == m).length;
+    }(),
+];
+
+/// Kilograms moved this week: weight times reps, with both hands where the weight is per hand.
+double volume(List<Session> sessions, String today) {
+  final m = monday(today);
+  return [
+    for (final s in sessions.where((s) => monday(s.date) == m))
+      for (final e in s.ex)
+        if (exercises[e.id]!['unit'] == 'kg' && exercises[e.id]!['count'] == null)
+          for (final x in e.sets) x.w * x.r * (exercises[e.id]!['per'] == null ? 1 : 2),
+  ].fold(0.0, (a, b) => a + b);
 }

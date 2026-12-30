@@ -108,9 +108,15 @@ void main() {
 
   test('labels say what the main muscles do', () {
     // A squat, a hip hinge and a push-up start by going down, so the muscles lengthen first.
+    for (final id in ['goblet', 'rdl', 'pushup', 'squat', 'lunge', 'bbsquat', 'dips', 'dblunge']) {
+      expect(startsDown(id), true, reason: id);
+    }
     for (final id in exercises.keys) {
       expect(startsDown(id) && holdsStill(id), false, reason: id);
-      expect(startsDown(id), {'goblet', 'rdl', 'pushup'}.contains(id), reason: id);
+    }
+    // Presses and pulls start with the contraction.
+    for (final id in ['curl', 'row', 'latpull', 'legpress', 'bbbench', 'dbpress', 'pullup']) {
+      expect(startsDown(id), false, reason: id);
     }
   });
 
@@ -133,7 +139,12 @@ void main() {
     expect(find.textContaining(muscles['lats']!.de), findsOneWidget);
     await t.pumpWidget(MaterialApp(theme: themeFor(Brightness.light), home: const BodyPage()));
     await t.pump(const Duration(seconds: 1));
+    await t.tap(find.text('My week'));
+    await t.pump();
     expect(find.text('2 sets'), findsWidgets);
+    await t.tap(find.text(muscles['lats']!.name));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('Show all muscles'), findsOneWidget);
   });
 
   testWidgets('shows the person and their week', (t) async {
