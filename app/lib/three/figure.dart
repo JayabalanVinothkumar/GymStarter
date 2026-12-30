@@ -1,128 +1,66 @@
-/// The human figure: real muscle shapes on a skeleton of a few bones.
+/// The people in the 3D scenes: a sculpted man and woman, and the anatomy shown when you look at one muscle.
 ///
-/// The shapes come from BodyParts3D, (c) The Database Center for Life Science, CC BY 4.0. See tool/anatomy.
+/// The bodies are shaped from the MakeHuman base mesh (CC0). The muscles and bones come from BodyParts3D,
+/// (c) The Database Center for Life Science, CC BY 4.0. See tool/anatomy.
 library;
 
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'dart:ui' show Color;
+import 'dart:ui' as ui show Color, ImageByteFormat, instantiateImageCodec;
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_scene/scene.dart';
+import 'package:vector_math/vector_math.dart' show Vector4;
 
 import '../muscles.dart';
 import 'kit.dart';
 
-/// Sizes of the figure in metres.
-const thighLen = .4654, shinLen = .4013, upperArmLen = .2876, foreArmLen = .2555, trunkLen = .5232, hipHalf = .1, shoulderHalf = .1733;
+enum Who { man, woman }
 
 /// The colours of a muscle by how hard it works: resting, steadying, helping, main.
-const muscleTones = [Color(0xFFDFE0E1), Color(0xFFF2CDC6), Color(0xFFEA9F95), Color(0xFFDB5B55)];
-const _bone = Color(0xFFEDEBE4), _skinTone = Color(0xFFE6E5E4), ink = Color(0xFF26282B);
+const muscleTones = [ui.Color(0xFFDFE0E1), ui.Color(0xFFF2CDC6), ui.Color(0xFFEA9F95), ui.Color(0xFFDB5B55)];
+const _clay = ui.Color(0xFFEFE6DD), _boneTone = ui.Color(0xFFEDE8DF);
 
-class Figure {
-  /// [far] is a lighter copy for figures in the distance. [ghost] draws the whole body in that one colour.
-  Figure({bool far = false, Color? ghost}) : root = (far ? _far : _model)!.clone() {
-    final line = flat(ghost == null ? ink : Color.lerp(ghost, const Color(0xFF7C8286), .35)!)..vertexColorWeight = 0;
+/// Lengths of a figure in metres, from joint to joint. [sole] is the height of the ankle above the ground.
+class Size {
+  const Size({
+    required this.thigh, required this.shin, required this.upperArm, required this.foreArm, required this.trunk, required this.hip, required this.shoulder, //
+    required this.neckUp, required this.neckFront, required this.headUp, required this.headFront, required this.palm, required this.finger, required this.sole,
+  });
+  final double thigh, shin, upperArm, foreArm, trunk, hip, shoulder, neckUp, neckFront, headUp, headFront, palm, finger, sole;
+}
+
+const _sizes = {
+  Who.man: Size(
+    thigh: .4101, shin: .4334, upperArm: .2485, foreArm: .2608, trunk: .4401, hip: .1058, shoulder: .2061, //
+    neckUp: .1004, neckFront: -.0061, headUp: .0926, headFront: .02, palm: .1097, finger: .036, sole: .0853,
+  ),
+  Who.woman: Size(
+    thigh: .397, shin: .4423, upperArm: .2549, foreArm: .2346, trunk: .4719, hip: .0993, shoulder: .17, //
+    neckUp: .0947, neckFront: -.0241, headUp: .1038, headFront: .02, palm: .0962, finger: .0322, sole: .0896,
+  ),
+};
+
+/// A model with bones that a [Trainer] can pose.
+abstract class Figure {
+  Figure(this.root, this.size) {
     void look(Node n) {
       _bones[n.name] = n;
       n.frustumCulled = false; // its limits are those of the standing pose
-      final drawn = n.name.startsWith('i_');
-      if (n.mesh != null && (drawn || n.name.startsWith('m_'))) {
-        final part = n.name.substring(2);
-        final UnlitMaterial m;
-        if (drawn) {
-          m = line;
-          n.shadowCastingMode = ShadowCastingMode.off;
-          n.setMorphWeight(0, far ? 3.4 : 2.6);
-          _lines.add((n, part == 'skel' ? .7 : 1));
-        } else if (ghost != null) {
-          m = flat(ghost)..vertexColorWeight = 0;
-          n.shadowCastingMode = ShadowCastingMode.off;
-        } else {
-          m = flat(switch (part) {
-            'head' || 'hand' => _skinTone,
-            'core' => const Color(0xFFB4B5B7),
-            'bone' || 'skel' => _bone,
-            _ => muscleTones[0],
-          });
-          m.vertexColorWeight = .6;
-          if (!far && !_plain.contains(part)) m.baseColorTexture = _faint;
-        }
-        if (!drawn && part != 'core') m.doubleSided = true;
-        n.mesh = Mesh.primitives(primitives: [for (final p in n.mesh!.primitives) MeshPrimitive(p.geometry, m)]);
-        (_parts[part] ??= []).add(n);
-        if (!drawn) _skin[part] = m;
-      }
       n.children.forEach(look);
     }
 
     look(root);
-    alone(null);
   }
-
-  static const _plain = {'head', 'hand', 'core', 'bone', 'skel'};
-
-  static Node? _model, _far;
-  static Texture2D? _faint, _strong;
-  static Future<void>? _loading;
-
-  /// Reads the model once. Every figure is a copy that shares its shapes.
-  static Future<void> load() => _loading ??= () async {
-    _makeFibres();
-    final both = await Future.wait([Node.fromGlbAsset('assets/body/trainer.glb'), Node.fromGlbAsset('assets/body/trainer_far.glb')]);
-    _model = both[0];
-    _far = both[1];
-  }();
 
   final Node root;
+  final Size size;
   final _bones = <String, Node>{};
-  final _lines = <(Node, double)>[];
-  final _skin = <String, UnlitMaterial>{};
-  final _parts = <String, List<Node>>{};
-
-  /// Muscle fibres: thin ink strokes along the muscle, drawn once in code. Faint ones for a resting muscle.
-  static void _makeFibres() {
-    const n = 256;
-    final r = math.Random(11), h = Float64List(n * n);
-    for (var k = 0; k < 46; k++) {
-      final x0 = r.nextDouble() * n, y0 = r.nextInt(n), len = 90 + r.nextInt(150), w = .7 + r.nextDouble() * 1.1, wob = r.nextDouble() * 4, ph = r.nextDouble() * 6.28;
-      for (var j = 0; j < len; j++) {
-        final y = (y0 + j) % n, x = x0 + math.sin(y / n * 2 * math.pi + ph) * wob;
-        final fade = math.sin(j / len * math.pi), wide = w * (.5 + .5 * fade); // thin at both ends, like a pen stroke
-        for (var i = (x - 3 * wide).floor(); i <= x + 3 * wide; i++) {
-          final d = (i - x) / wide, at = y * n + i % n;
-          h[at] = math.max(h[at], fade * math.exp(-d * d));
-        }
-      }
-    }
-    Texture2D draw(double dark) {
-      final p = Uint8List(n * n * 4);
-      for (var i = 0; i < n * n; i++) {
-        final c = (255 * (1 - dark * h[i])).round();
-        p
-          ..[i * 4] = c
-          ..[i * 4 + 1] = c
-          ..[i * 4 + 2] = c
-          ..[i * 4 + 3] = 255;
-      }
-      return Texture2D.fromPixels(p, n, n);
-    }
-
-    _faint = draw(.28);
-    _strong = draw(.72);
-  }
 
   /// Puts a bone's lower end at [at], pointing [up], with its front towards [front].
-  void bone(String name, Vector3 at, Vector3 up, Vector3 front) => _bones[name]!
-    ..position = at
+  void bone(String name, Vector3 at, Vector3 up, Vector3 front) => _bones[name]
+    ?..position = at
     ..rotation = axes(up, front);
-
-  /// How thick the ink lines are, in millimetres.
-  set line(double mm) {
-    for (final (n, k) in _lines) {
-      n.setMorphWeight(0, mm * k);
-    }
-  }
 
   /// Where a bone is right now.
   Vector3 at(String bone) => _bones[bone]!.position;
@@ -144,40 +82,171 @@ class Figure {
   /// Whether the trunk is more up than along the floor.
   bool get upright => (_bones['chest']!.position - _bones['pelvis']!.position).normalized().y > .75;
 
-  /// Colours a muscle by [level], from 0 (resting) to 3 (main work). [tension] from 0 to 1 is how far it has contracted:
-  /// a contracted muscle is shorter, so it gets thicker.
-  void tone(String muscle, double level, {double tension = 1}) {
-    final l = level.clamp(0.0, 3.0), i = math.min(2, l.floor());
-    final c = Color.lerp(muscleTones[i], muscleTones[i + 1], l - i)!;
-    for (final p in muscles[muscle]!.parts) {
-      _skin[p]!
-        ..setBaseColor(Color.lerp(muscleTones[0], c, .8 + .2 * tension)!.toRgba())
-        ..baseColorTexture = _faint == null || _skin[p]!.baseColorTexture == null ? null : (l >= 1.5 ? _strong : _faint);
-      for (final n in _parts[p]!) {
-        if (n.morphTargetCount > 1) n.setMorphWeight(1, l < 1 ? 0 : tension * l / 3);
-      }
-    }
-  }
-
-  /// Shows one muscle on the skeleton, or the whole body again.
-  void alone(String? muscle) {
-    final keep = muscle == null ? null : {...muscles[muscle]!.parts, 'skel', 'head', 'hand'};
-    for (final e in _parts.entries) {
-      for (final n in e.value) {
-        n.visible = keep?.contains(e.key) ?? e.key != 'skel';
-      }
-    }
-  }
-
   /// Turns a hand: [up] points back to the elbow, [palm] is where the palm looks, [fist] closes the fingers from 0 to 1.
   void hand(String side, Vector3 wrist, Vector3 up, Vector3 palm, double fist) {
     final y = up.normalized(), x = (palm - y * palm.dot(y)).normalized();
     bone('hand$side', wrist, y, x);
     final a = fist * 1.35, b = a + fist * 1.55;
-    final p = wrist - y * .0899;
+    final p = wrist - y * size.palm;
     Vector3 up_(double t) => y * math.cos(t) - x * math.sin(t);
     Vector3 pa_(double t) => x * math.cos(t) + y * math.sin(t);
     bone('fingers$side', p, up_(a), pa_(a));
-    bone('tips$side', p - up_(a) * .0418, up_(b), pa_(b));
+    bone('tips$side', p - up_(a) * size.finger, up_(b), pa_(b));
+  }
+
+  /// Colours the muscles by level, from 0 (resting) to 3 (main work). [tension] from 0 to 1 is how far they have contracted.
+  void tone(Map<String, double> levels, double tension);
+}
+
+/// Reads a file once. A failed try can be repeated.
+class _Once<T> {
+  _Once(this._read);
+  final Future<T> Function() _read;
+  T? value;
+  Future<void>? _going;
+  Future<void> call() => _going ??= () async {
+    try {
+      value = await _read();
+    } catch (_) {
+      _going = null;
+      rethrow;
+    }
+  }();
+}
+
+/// The sculpted man or woman.
+class Body extends Figure {
+  /// [far] is a lighter copy for figures in the distance. [ghost] draws the whole body in that one colour.
+  Body(Who who, {bool far = false, ui.Color? ghost}) : super((far ? _far : _near)[who]!.value!.clone(), _sizes[who]!) {
+    final skin = _bones['m_body']!;
+    final Material m;
+    if (ghost != null) {
+      m = flat(ghost)..vertexColorWeight = 0;
+      skin.shadowCastingMode = ShadowCastingMode.off;
+    } else {
+      _skin = paint(_clay, rough: .82);
+      m = _skin!;
+    }
+    _tinted = !far && ghost == null;
+    skin.mesh = Mesh.primitives(primitives: [for (final p in skin.mesh!.primitives) MeshPrimitive(p.geometry, m)]);
+  }
+
+  static final _near = {for (final w in Who.values) w: _Once(() => Node.fromGlbAsset('assets/body/${w.name}.glb'))};
+  static final _far = {for (final w in Who.values) w: _Once(() => Node.fromGlbAsset('assets/body/${w.name}_far.glb'))};
+  static final _map = _Once(_readMap);
+
+  static bool ready(Who who) => _near[who]!.value != null && _map.value != null && _far.values.every((f) => f.value != null);
+
+  /// Reads the models once. Every figure is a copy that shares its shapes.
+  static Future<void> load(Who who) => Future.wait([_near[who]!(), for (final f in _far.values) f(), _map()]);
+
+  PhysicallyBasedMaterial? _skin;
+  late final bool _tinted;
+  String? _shown;
+
+  /// The order of the muscles in assets/body/muscles.png.
+  static const _order = [
+    'chest', 'front', 'side', 'rear', 'biceps', 'triceps', 'forearms', 'upperback', 'lats', 'lowerback', //
+    'abs', 'obliques', 'hipflexors', 'glutes', 'quads', 'hams', 'adductors', 'calves', 'shins',
+  ];
+
+  /// Which muscle lies under each point of the skin (red) and how surely (green). Both bodies share it.
+  static Future<(Uint8List, int)> _readMap() async {
+    final raw = await rootBundle.load('assets/body/muscles.png');
+    final image = (await (await ui.instantiateImageCodec(raw.buffer.asUint8List(raw.offsetInBytes, raw.lengthInBytes))).getNextFrame()).image;
+    final px = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+    final size = image.width;
+    image.dispose();
+    return (px.buffer.asUint8List(px.offsetInBytes, px.lengthInBytes), size);
+  }
+
+  static final _tints = <String, (Texture2D, Texture2D)>{};
+
+  /// The skin colour and the glow for these levels, drawn once.
+  static (Texture2D, Texture2D) _tint(String key, Map<String, double> levels) => _tints[key] ??= () {
+    if (_tints.length > 5) _tints.remove(_tints.keys.first);
+    final (map, n) = _map.value!;
+    final to = Int32List(256 * 3), glow = Float32List(256);
+    for (var i = 0; i < 256; i++) {
+      final l = (i == 0 || i > _order.length ? 0.0 : levels[_order[i - 1]] ?? 0).clamp(0.0, 3.0), k = math.min(2, l.floor());
+      final c = l == 0 ? const ui.Color(0xFFFFFFFF) : ui.Color.lerp(k == 0 ? const ui.Color(0xFFFFFFFF) : muscleTones[k], muscleTones[k + 1], l - k)!;
+      to
+        ..[i * 3] = (c.r * 255).round()
+        ..[i * 3 + 1] = (c.g * 255).round()
+        ..[i * 3 + 2] = (c.b * 255).round();
+      glow[i] = l / 3;
+    }
+    final a = Uint8List(n * n * 4), e = Uint8List(n * n * 4);
+    for (var p = 0; p < a.length; p += 4) {
+      final id = map[p] * 3, w = map[p + 1] / 255, g = glow[map[p]] * w;
+      a
+        ..[p] = (255 + (to[id] - 255) * w).round()
+        ..[p + 1] = (255 + (to[id + 1] - 255) * w).round()
+        ..[p + 2] = (255 + (to[id + 2] - 255) * w).round()
+        ..[p + 3] = 255;
+      e
+        ..[p] = (214 * g).round()
+        ..[p + 1] = (52 * g).round()
+        ..[p + 2] = (44 * g).round()
+        ..[p + 3] = 255;
+    }
+    return (Texture2D.fromPixels(a, n, n), Texture2D.fromPixels(e, n, n));
+  }();
+
+  @override
+  void tone(Map<String, double> levels, double tension) {
+    final m = _skin;
+    if (m == null || !_tinted) return;
+    final key = [for (final o in _order) (levels[o] ?? 0).toStringAsFixed(2)].join(' ');
+    if (key != _shown) {
+      _shown = key;
+      final (skin, glow) = _tint(key, levels);
+      m
+        ..baseColorTexture = skin
+        ..emissiveTexture = glow;
+    }
+    final g = .05 + .2 * tension; // a muscle that contracts lights up
+    m.emissiveFactor = Vector4(g, g, g, 1);
+  }
+}
+
+/// Real muscles on the skeleton, for a look at one muscle alone.
+class Anatomy extends Figure {
+  Anatomy()
+    : super(
+        _model.value!.clone(),
+        const Size(
+          thigh: .4654, shin: .4013, upperArm: .2876, foreArm: .2555, trunk: .5232, hip: .1, shoulder: .1733, //
+          neckUp: .0627, neckFront: -.0157, headUp: .094, headFront: .026, palm: .0899, finger: .0418, sole: .0621,
+        ),
+      ) {
+    for (final e in _bones.entries) {
+      final n = e.value;
+      if (n.mesh == null || !e.key.startsWith('m_')) continue;
+      final part = e.key.substring(2), m = _paint[part] = paint(const {'skel', 'head', 'hand'}.contains(part) ? _boneTone : muscleTones[0], rough: .8)..doubleSided = true;
+      n.mesh = Mesh.primitives(primitives: [for (final p in n.mesh!.primitives) MeshPrimitive(p.geometry, m)]);
+    }
+  }
+
+  static final _model = _Once(() => Node.fromGlbAsset('assets/body/anatomy.glb'));
+  static bool get ready => _model.value != null;
+  static Future<void> load() => _model();
+
+  final _paint = <String, PhysicallyBasedMaterial>{};
+
+  /// Shows the muscles in [levels] and the bones. A contracted muscle is shorter, so it gets thicker.
+  @override
+  void tone(Map<String, double> levels, double tension) {
+    final on = {
+      for (final e in levels.entries)
+        if (e.value > 0) ...muscles[e.key]!.parts,
+    };
+    for (final MapEntry(key: part, value: m) in _paint.entries) {
+      final n = _bones['m_$part']!, bony = const {'skel', 'head', 'hand'}.contains(part);
+      n.visible = bony || on.contains(part);
+      if (bony || !n.visible) continue;
+      m.setBaseColor(ui.Color.lerp(muscleTones[2], muscleTones[3], .4 + .6 * tension)!.toRgba());
+      if (n.morphTargetCount > 0) n.setMorphWeight(0, tension);
+    }
   }
 }

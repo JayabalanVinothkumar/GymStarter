@@ -4,33 +4,38 @@
   "entries": [
     {
       "family": "scene",
-      "id": "assets/body/trainer",
-      "file": "scene.trainer.0ac9b9d7.fsceneb",
-      "stamp": "b3081c6ceaf4aece",
-      "source": "assets/body/trainer.glb"
+      "id": "assets/body/anatomy",
+      "file": "scene.anatomy.025ee96a.fsceneb",
+      "stamp": "2645dd3c99b2084d",
+      "source": "assets/body/anatomy.glb"
     },
     {
       "family": "scene",
-      "id": "assets/body/trainer_far",
-      "file": "scene.trainer_far.591aef8e.fsceneb",
-      "stamp": "ceb702706083f1ec",
-      "source": "assets/body/trainer_far.glb"
+      "id": "assets/body/man",
+      "file": "scene.man.2de4a3ae.fsceneb",
+      "stamp": "366437a33a1a5532",
+      "source": "assets/body/man.glb"
     },
     {
-      "family": "shaderBundle",
-      "id": "variants",
-      "owner": "scene3d",
-      "file": "opengl_es/shaderbundle.variants.a2b04e23.shaderbundle",
-      "stamp": "c2c65028f6c76341",
-      "target": "openglEs"
+      "family": "scene",
+      "id": "assets/body/man_far",
+      "file": "scene.man_far.70c553b6.fsceneb",
+      "stamp": "3488b915072b1158",
+      "source": "assets/body/man_far.glb"
     },
     {
-      "family": "shaderVariants",
-      "id": "variants",
-      "owner": "scene3d",
-      "file": "opengl_es/shadervariants.variants.c462327b.json",
-      "stamp": "c2c65028f6c76341",
-      "target": "openglEs"
+      "family": "scene",
+      "id": "assets/body/woman",
+      "file": "scene.woman.ce326587.fsceneb",
+      "stamp": "95eb3d330e165d3e",
+      "source": "assets/body/woman.glb"
+    },
+    {
+      "family": "scene",
+      "id": "assets/body/woman_far",
+      "file": "scene.woman_far.6814f8cf.fsceneb",
+      "stamp": "ae8fa98df343a939",
+      "source": "assets/body/woman_far.glb"
     }
   ]
 }

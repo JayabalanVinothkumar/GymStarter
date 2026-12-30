@@ -137,7 +137,7 @@ class _BodyPageState extends State<BodyPage> {
           children: [
             Positioned.fill(
               child: ShowView(
-                () => _show = StageShow('stand')
+                () => _show = StageShow('stand', who: trainerLook)
                   ..tones = {for (final e in _sets.entries) e.key: (e.value / 3).clamp(0, 3)}
                   ..back = _back,
                 label: on == null ? 'A body coloured by the muscles you trained in the last 7 days' : 'The body with the ${muscles[on]!.name.toLowerCase()} highlighted',

@@ -29,52 +29,19 @@ PhysicallyBasedMaterial paint(Color c, {double metal = 0, double rough = .5}) =>
 UnlitMaterial flat(Color c) => UnlitMaterial()..setBaseColor(c.toRgba());
 
 /// One set of materials per scene. Nodes share them, which keeps drawing cheap.
+/// The equipment looks cast from the same plaster as the people, so the working muscles are the only strong colour.
 class Mats {
-  final steel = paint(const Color(0xFFC9CED2), metal: 1, rough: .32);
-  final darkSteel = paint(const Color(0xFF5B6166), metal: 1, rough: .42);
-  final rubber = paint(const Color(0xFF1C1E20), rough: .62);
-  final pad = paint(const Color(0xFF2B2F33), rough: .7);
-  final frame = paint(const Color(0xFFECEFF0), rough: .38);
-  final accent = paint(accentColor, rough: .42);
-  final cover = paint(const Color(0xFFB4BABD), rough: .6);
-  final chalk = paint(const Color(0xFFE4E7E8), rough: .6);
+  final steel = paint(const Color(0xFFD8D3CC), rough: .5);
+  final darkSteel = paint(const Color(0xFF9C968E), rough: .55);
+  final rubber = paint(const Color(0xFF7C7770), rough: .75);
+  final pad = paint(const Color(0xFFA9A299), rough: .8);
+  final frame = paint(const Color(0xFFECE6DE), rough: .75);
+  final accent = paint(accentColor, rough: .6);
+  final cover = paint(const Color(0xFFC4BDB4), rough: .8);
+  final chalk = paint(const Color(0xFFE4DED6), rough: .8);
 }
 
 // ---------- shapes ----------
-final _shapes = Expando<_Tris>();
-final _rims = <(Geometry, int, int), MeshGeometry>{};
-final _ink = flat(const Color(0xFF26282B));
-
-/// Draws a dark edge around every part under [n], like the lines of a drawing: a slightly larger copy, inside out.
-void outline(Node n) {
-  const d = .0032;
-  for (final c in [...n.children]) {
-    outline(c);
-  }
-  final m = n.mesh, g = m?.primitives.first.geometry, t = g == null ? null : _shapes[g];
-  if (m == null || t == null) return;
-  final s = n.scale;
-  final rim = _rims[(g!, (s.x * 1000).round(), (s.z * 1000).round())] ??= () {
-    // Edges are crisp, so corners share a place but not a direction. Grow along the sum.
-    final sum = <(int, int, int), Vector3>{};
-    (int, int, int) key(int k) => ((t.p[k * 3] * 1e4).round(), (t.p[k * 3 + 1] * 1e4).round(), (t.p[k * 3 + 2] * 1e4).round());
-    final count = t.p.length ~/ 3;
-    for (var k = 0; k < count; k++) {
-      (sum[key(k)] ??= Vector3.zero()).add(Vector3(t.n[k * 3], t.n[k * 3 + 1], t.n[k * 3 + 2]));
-    }
-    final p = Float32List(count * 3);
-    for (var k = 0; k < count; k++) {
-      final q = sum[key(k)]!.normalized();
-      p
-        ..[k * 3] = t.p[k * 3] + q.x * d / s.x
-        ..[k * 3 + 1] = t.p[k * 3 + 1] + q.y * d / s.y
-        ..[k * 3 + 2] = t.p[k * 3 + 2] + q.z * d / s.z;
-    }
-    return MeshGeometry.fromArrays(positions: p, normals: Float32List.fromList(t.n), indices: t.i.reversed.toList());
-  }();
-  n.add(Node(mesh: Mesh(rim, _ink))..shadowCastingMode = ShadowCastingMode.off);
-}
-
 class _Tris {
   final p = <double>[], n = <double>[];
   final i = <int>[];
@@ -92,11 +59,7 @@ class _Tris {
     i.addAll(face.dot(at(n, a) + at(n, b) + at(n, c)) >= 0 ? [a, b, c] : [a, c, b]);
   }
 
-  MeshGeometry build() {
-    final g = MeshGeometry.fromArrays(positions: Float32List.fromList(p), normals: Float32List.fromList(n), indices: i);
-    _shapes[g] = this;
-    return g;
-  }
+  MeshGeometry build() => MeshGeometry.fromArrays(positions: Float32List.fromList(p), normals: Float32List.fromList(n), indices: i);
 }
 
 /// A box with rounded edges.
@@ -296,15 +259,16 @@ Scene studio({double shadowRange = 9}) {
   final s = Scene();
   s.directionalLight = DirectionalLight(
     direction: Vector3(-.45, -1, -.5),
-    intensity: 2.6,
+    intensity: 3.1,
     castsShadow: true,
     shadowCascadeCount: 1,
     shadowMaxDistance: shadowRange,
-    shadowMapResolution: 1024,
-    shadowSoftness: .06,
+    shadowMapResolution: 2048,
+    shadowSoftness: .02,
     shadowFilter: DirectionalShadowFilter.bilinearPcf,
-    shadowNormalBias: .05,
+    shadowNormalBias: .08,
   );
+  s.environmentIntensity = .72; // less light from all around, so the shapes of the body stand out
   s.antiAliasingMode = AntiAliasingMode.msaa; // thin ink lines need smooth edges
   s.renderQuality
     ..minRenderScale = .8

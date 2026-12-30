@@ -6,7 +6,6 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import 'figure.dart';
 import 'kit.dart';
 
 /// Where the camera looks and from where. [yaw] 0 looks along the lateral axis, positive goes to the front.
@@ -43,7 +42,11 @@ abstract class Show {
   bool dark = false;
   double aspect = 1, height = 400;
 
-  /// Builds the nodes, after the engine is ready.
+  /// Reads the models this scene needs.
+  Future<void> load() async {}
+  bool get loaded => true;
+
+  /// Builds the nodes, after the engine and the models are ready.
   void build();
 
   /// Moves things on. [time] is seconds since the start, [dt] since the last frame.
@@ -80,24 +83,25 @@ class _ShowViewState extends State<ShowView> {
   @override
   void initState() {
     super.initState();
-    _engine ? _start() : unawaited(_boot());
+    unawaited(_boot());
   }
 
   Future<void> _boot() async {
     try {
-      await Scene.initializeStaticResources();
-      await Figure.load();
+      if (!_engine) await Scene.initializeStaticResources();
       _engine = true;
-      if (mounted) setState(_start);
+      final show = widget.create();
+      if (!show.loaded) await show.load();
+      if (mounted) setState(() => _start(show));
     } catch (_) {
-      if (mounted) setState(() => _failed = true);
+      if (mounted) setState(() => _failed = true); // no 3D on this device, the rest of the app still works
     }
   }
 
-  void _start() {
+  void _start(Show show) {
     try {
-      _show = widget.create();
-      _show!
+      _show = show;
+      show
         ..dark = Theme.of(context).brightness == Brightness.dark
         ..build();
       WidgetsBinding.instance.addPostFrameCallback((_) {

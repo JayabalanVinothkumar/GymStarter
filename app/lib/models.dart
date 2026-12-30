@@ -37,6 +37,7 @@ class Profile {
     this.name = 'Me',
     this.age = 30,
     this.sex = 'x',
+    this.trainer,
     this.height = 170,
     this.weight = 70,
     this.target,
@@ -64,6 +65,7 @@ class Profile {
       name: '${r['name'] ?? ''}'.isEmpty ? 'Me' : '${r['name']}'.characters24,
       age: _num(r['age'], 30),
       sex: _pick(r['sex'], ['m', 'f'], 'x'),
+      trainer: r['trainer'] is String ? _pick(r['trainer'], ['m', 'f'], 'f') : null,
       height: _num(r['height'], 170),
       weight: _num(r['weight'], 70),
       target: target > 0 ? target : null,
@@ -88,6 +90,12 @@ class Profile {
 
   final String id, name, sex, goal, active, start, diet, cuisine;
   final double age, height;
+
+  /// The trainer someone picked who prefers not to say their sex.
+  final String? trainer;
+
+  /// Whether the 3D trainer is a woman.
+  bool get womanTrains => (sex == 'x' ? trainer ?? 'f' : sex) == 'f';
   final double? target;
   final int mins;
   final List<int> days;
@@ -103,7 +111,7 @@ class Profile {
     'name': name, 'age': tidy(age), 'sex': sex, 'height': tidy(height), 'weight': tidy(weight),
     'target': target == null ? null : tidy(target!), 'goal': goal, 'active': active, 'days': days, 'mins': mins,
     'start': start, 'limits': limits, 'health': health, 'cleared': cleared, 'diet': diet, 'cuisine': cuisine,
-    'ticks': ticks, 'kit': kit, 'swaps': swaps, //
+    'ticks': ticks, 'kit': kit, 'swaps': swaps, if (trainer != null) 'trainer': trainer, //
   };
 }
 

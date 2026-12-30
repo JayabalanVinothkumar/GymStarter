@@ -9,6 +9,7 @@ import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../three/barbell.dart';
+import '../three/figure.dart' show Who;
 import '../three/gym.dart';
 import '../three/kit.dart' show lengthenColor, shortenColor;
 import '../three/stage.dart';
@@ -16,6 +17,9 @@ import '../three/view.dart';
 import '../words.dart';
 import 'body.dart';
 import 'sheets.dart';
+
+/// The 3D trainer that fits the profile.
+Who get trainerLook => app.woman ? Who.woman : Who.man;
 
 /// The barbell across the full width of its parent.
 class Barbell extends StatelessWidget {
@@ -68,7 +72,7 @@ class _MoveStageState extends State<MoveStage> {
         child: Stack(
           children: [
             Positioned.fill(
-              child: ShowView(() => _show = StageShow(widget.id)..phase = _phase, key: ValueKey(widget.id), label: 'A 3D trainer showing ${exercises[widget.id]?['n'] ?? cardioMachines[widget.id]?['n']}'),
+              child: ShowView(() => _show = StageShow(widget.id, who: trainerLook)..phase = _phase, key: ValueKey(widget.id), label: 'A 3D trainer showing ${exercises[widget.id]?['n'] ?? cardioMachines[widget.id]?['n']}'),
             ),
             Positioned(left: 20, bottom: 4, child: PhaseLabel(_phase)),
           ],
@@ -281,7 +285,7 @@ class _DayOnePageState extends State<DayOnePage> {
           borderRadius: BorderRadius.circular(24),
           child: SizedBox(
             height: (MediaQuery.sizeOf(context).height * .42).clamp(220, 420),
-            child: ShowView(() => _gym = GymShow(_i), label: 'A walk through a 3D gym. ${s['t']}'),
+            child: ShowView(() => _gym = GymShow(_i, who: trainerLook), label: 'A walk through a 3D gym. ${s['t']}'),
           ),
         ),
       ),

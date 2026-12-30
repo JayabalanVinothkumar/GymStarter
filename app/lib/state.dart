@@ -23,6 +23,9 @@ class AppState extends ChangeNotifier {
 
   Profile get me => _me!;
   bool get hasProfile => _me != null;
+
+  /// Whether the 3D trainer is a woman.
+  bool get woman => _me?.womanTrains ?? true;
   String get today => c.ymd(DateTime.now());
   bool get training => live != null && live!.pid == _me?.id;
 

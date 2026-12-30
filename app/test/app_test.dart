@@ -39,6 +39,17 @@ void main() {
     expect(app.sessions.single.ex.single.sets.first, (w: 15.0, r: 12));
   });
 
+  test('the 3D trainer follows the profile', () {
+    expect(app.woman, true);
+    Map<String, dynamic> now() => app.me.toJson();
+    app.saveProfile('a1', {...now(), 'sex': 'm'}, newWeight: false);
+    expect(app.woman, false);
+    app.saveProfile('a1', {...now(), 'sex': 'x', 'trainer': 'm'}, newWeight: false);
+    expect(app.woman, false);
+    app.saveProfile('a1', {...now(), 'trainer': 'f'}, newWeight: false);
+    expect(app.woman, true);
+  });
+
   test('a workout survives a restart and saves', () {
     app.start('good', 'full');
     app.edit((l) => l.log.first.sets.first..ok = true..w = 20);

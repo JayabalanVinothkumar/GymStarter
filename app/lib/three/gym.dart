@@ -6,12 +6,14 @@ import 'dart:ui' show Color;
 
 import 'package:flutter_scene/scene.dart' show MeshGeometry, PhysicallyBasedMaterial, PlaneGeometry, UnlitMaterial;
 
+import 'figure.dart';
 import 'kit.dart';
 import 'trainer.dart';
 import 'view.dart';
 
 class GymShow extends Show {
-  GymShow(this._step);
+  GymShow(this._step, {this.who = Who.man});
+  final Who who;
   int _step;
   set step(int v) => _step = v;
 
@@ -20,6 +22,11 @@ class GymShow extends Show {
   final _people = <Trainer>[];
   final _door = Node(), _locker = Node();
   double _open = 0;
+
+  @override
+  Future<void> load() => Body.load(who);
+  @override
+  bool get loaded => Body.ready(who);
 
   @override
   void build() {
@@ -81,7 +88,7 @@ class GymShow extends Show {
 
     // machines, each with someone training
     void station(String id, double x, double z, double turn) {
-      final t = Trainer(m, id, far: true)
+      final t = Trainer(m, id, who: Who.values[_people.length % 2], far: true)
         ..root.position = v3(x, 0, z)
         ..root.rotation = Quaternion.axisAngle(v3(0, 1, 0), turn);
       _people.add(t);

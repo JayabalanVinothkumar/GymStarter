@@ -34,7 +34,7 @@ Do not edit the built files by hand. Phones download a release the next time the
 | `lib/screens/` | The pages |
 | `web/bridge.js` | Installing, sound, keeping the screen on, files |
 | `web/sw.js` | Offline copy of the app |
-| `assets/body/` | The anatomy figure, built with `tool/anatomy/` |
+| `assets/body/` | The sculpted man and woman and the muscle map, built with `tool/bodies/`, and the bones, built with `tool/anatomy/` |
 | `assets/moves/` | Small pictures of each exercise, taken from the 3D scenes |
 | `tool/preview.dart` | Shows one 3D scene on its own |
 | `test/` | Run with `flutter test` |
@@ -51,5 +51,7 @@ On GitHub Pages, everything stays in the phone's browser storage. Move data betw
 
 ## Credits
 Anatomy: BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International. Modified by [open-anatomy-3d](https://github.com/MervinR07/open-anatomy-3d) (CC BY 4.0) and for this app, see `app/tool/anatomy/`.
+
+Bodies: shaped from the MakeHuman base mesh (CC0 1.0), see `app/tool/bodies/`.
 
 Font: Archivo, SIL Open Font License 1.1.

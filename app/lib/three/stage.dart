@@ -7,6 +7,7 @@ import 'dart:ui' show Color;
 import 'package:flutter/foundation.dart' show ValueNotifier;
 
 import '../muscles.dart';
+import 'figure.dart';
 import 'kit.dart';
 import 'trainer.dart';
 import 'view.dart';
@@ -17,9 +18,12 @@ enum Spot { move, weight, rest }
 enum Phase { shorten, lengthen, hold }
 
 class StageShow extends Show {
-  StageShow(this.id, {this.step = 1, double weight = 0, this.onWeight}) : _weight = weight;
+  StageShow(this.id, {this.who = Who.man, this.step = 1, double weight = 0, this.onWeight}) : _weight = weight;
 
   final String id;
+
+  /// Who shows the exercise.
+  final Who who;
 
   /// The smallest change of weight.
   final double step;
@@ -79,8 +83,13 @@ class StageShow extends Show {
   bool get canLift => trainer.stack != null || trainer.hasDumbbells;
 
   @override
+  Future<void> load() => Body.load(who);
+  @override
+  bool get loaded => Body.ready(who);
+
+  @override
   void build() {
-    trainer = Trainer(mats, id);
+    trainer = Trainer(mats, id, who: who);
     if (tones != null) trainer.tones = tones!;
     _built = true;
     scene
@@ -106,7 +115,7 @@ class StageShow extends Show {
   }
 
   void _buildGuides() {
-    _ghost = Trainer(mats, id, far: true, ghost: dark ? const Color(0xFF565D62) : const Color(0xFFD3D8DA));
+    _ghost = Trainer(mats, id, who: who, far: true, ghost: dark ? const Color(0xFF565D62) : const Color(0xFFD3D8DA));
     scene.add(_ghost!.root);
     if (trainer.holds) return;
     final way = trainer.path();
@@ -210,8 +219,6 @@ class StageShow extends Show {
 
     final goal = _goal();
     _cam = _cam == null || still ? goal : _cam!.mix(goal, 1 - math.exp(-5.5 * dt));
-    // Lines look equally thick from near and far: about two thirds of a point on the screen.
-    trainer.body.line = (660 * _cam!.dist * (aspect < 1 ? 1 / aspect : 1) * .56 / height).clamp(1.2, 5);
     _placeGuides();
   }
 
@@ -231,7 +238,14 @@ class StageShow extends Show {
     }
   }
 
+  /// Moves the camera to one bone, for checks.
+  String? near;
+
   Shot _goal() => switch (spot) {
+    _ when near != null => () {
+      final p = trainer.body.at(near!);
+      return Shot(p.x, p.y, p.z, dist: .9, yaw: trainer.view, lift: .2);
+    }(),
     Spot.move when focus != null => _near(muscles[focus]!),
     Spot.move when id == 'stand' => Shot(0, trainer.look, 0, dist: 3.75, yaw: back ? -1.45 : trainer.view, lift: .1),
     Spot.move when close => Shot(0, trainer.look, 0, dist: 3.75 * trainer.zoom, yaw: trainer.view, lift: .15),

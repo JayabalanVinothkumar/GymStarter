@@ -4,6 +4,7 @@ library;
 import 'package:material_ui/material_ui.dart';
 
 import 'bridge.dart';
+import 'state.dart';
 
 const accent = Color(0xFFFF4A1C), onAccent = Color(0xFF16181A);
 
@@ -428,7 +429,7 @@ class MovePic extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(14),
-    child: Image.asset('assets/moves/$id.webp', width: 60, height: 60, excludeFromSemantics: true),
+    child: Image.asset('assets/moves/${app.woman ? 'woman' : 'man'}/$id.webp', width: 60, height: 60, excludeFromSemantics: true),
   );
 }
 

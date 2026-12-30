@@ -256,6 +256,10 @@ def ao(v,n,world=world):
         vis=np.ones(f.sum());dist=np.linalg.norm(loc-o[f][ri],axis=1);vis[ri]=np.clip(dist/.09,0,1)**.6
         acc[f]+=cs[f]*vis;tot[f]+=cs[f]
     return acc/np.maximum(tot,1e-6)
+if 'parts' in sys.argv: # for tool/bodies: every muscle and bone with its weights, before it is put together
+    import pickle
+    R_=[dict(g=g,m=np.array(k.vertices),faces=np.array(k.faces),uv=uv,w=weights(g,np.array(k.vertices))) for g,k,uv in parts if g not in('head','hand','core')]
+    pickle.dump(dict(parts=R_,BL=BL),open('anat.pkl','wb'));sys.exit()
 out={};S=1.045
 MIR=[bi[b[:-2]+'_r'] if b.endswith('_l') else bi[b[:-2]+'_l'] if b.endswith('_r') else i for i,b in enumerate(BL)]
 FLAT=('traps','lats','abs','obliques','serratus','upperback','erector')

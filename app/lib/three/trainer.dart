@@ -3,6 +3,7 @@
 /// Each exercise is two poses drawn from the side. Knees and elbows are solved, so limbs never change length.
 library;
 
+import 'dart:async' show unawaited;
 import 'dart:math' as math;
 import 'dart:ui' show Color;
 
@@ -211,32 +212,36 @@ typedef _Update = void Function(_Now n);
 
 class Trainer {
   /// [far] draws a lighter body, for people in the distance. [ghost] draws only the body, in one colour.
-  Trainer(this.m, this.id, {bool far = false, Color? ghost}) : _mv = _moves[id]!, body = Figure(far: far, ghost: ghost) {
-    _buildBody();
-    root.add(_gear);
+  Trainer(this.m, this.id, {Who who = Who.man, bool far = false, Color? ghost}) : _mv = _moves[id]!, _body = Body(who, far: far, ghost: ghost), _ghost = ghost != null {
+    root
+      ..add(_body.root)
+      ..add(_gear);
     if (ghost == null) _buildGear();
-    if (!far) {
-      outline(_gear);
-      _shoes.forEach(outline);
-    }
-    _ghost = ghost != null;
-    for (final s in _shoes) {
-      s.visible = ghost == null;
-    }
     pose(0);
   }
 
   final Mats m;
   final String id;
   final _Move _mv;
-  final Figure body;
+  final Body _body;
+  Anatomy? _bare;
+
+  /// The figure on show: the sculpted body, or the bones while one muscle is looked at.
+  Figure get body => focus != null && _bare != null ? _bare! : _body;
 
   /// Muscles by level. Set it to colour the body by something else than the exercise.
   late Map<String, double> tones = {for (final e in (work[id] ?? const <String, int>{}).entries) e.key: e.value.toDouble()};
 
-  /// Shows one muscle alone.
-  String? focus;
-  late final bool _ghost;
+  /// Shows one muscle alone on the bones, as soon as they are loaded.
+  String? get focus => _focus;
+  String? _focus;
+  set focus(String? k) {
+    if (k == _focus) return;
+    _focus = k;
+    if (k != null && _bare == null) unawaited(Anatomy.load().catchError((Object _) {}));
+  }
+
+  final bool _ghost;
   final Node root = Node();
   final Node _gear = Node();
   final _updates = <_Update>[];
@@ -250,27 +255,46 @@ class Trainer {
   double get pan => stack == null ? 0 : .42;
 
   // ---------- body ----------
-  final _shoes = [Node(), Node()];
+  final _shoes = [Node(), Node()]; // for the bones only, the sculpted body has its own
 
-  void _buildBody() {
-    root.add(body.root);
+  void _buildBare() {
+    _bare = Anatomy();
+    root.add(_bare!.root);
     for (final shoe in _shoes) {
       // Sole down (-y), toe forward (+x).
       shoe
-        ..add(part(skin([(-.052, .115, .042, .045), (-.044, .12, .046, .045), (-.01, .105, .045, .036), (.022, .066, .042, .002), (.056, .05, .042, -.006)]), m.rubber))
-        ..add(part(skin([(-.062, .117, .043, .045), (-.05, .122, .047, .045)]), m.cover))
-        ..add(part(lathe([(0, -.0621), (.1, -.0621)], segments: 24), m.cover, Vector3(.045, 0, 0))..scale = Vector3(1.15, 1, .42));
+        ..add(part(skin([(-.052, .115, .042, .045), (-.044, .12, .046, .045), (-.01, .105, .045, .036), (.022, .066, .042, .002), (.056, .05, .042, -.006)]), m.cover))
+        ..add(part(skin([(-.062, .117, .043, .045), (-.05, .122, .047, .045)]), m.chalk))
+        ..add(part(lathe([(0, -.0621), (.1, -.0621)], segments: 24), m.chalk, Vector3(.045, 0, 0))..scale = Vector3(1.15, 1, .42));
       root.add(shoe);
     }
   }
 
   /// Puts everything where it is at [t], from 0 (start) to 1 (end of the effort).
   void pose(double t) {
+    if (focus != null && _bare == null && Anatomy.ready) _buildBare();
+    final body = this.body, z0 = body.size, bare = identical(body, _bare);
+    _body.root.visible = !bare;
+    _bare?.root.visible = bare;
+    for (final s in _shoes) {
+      s.visible = bare;
+    }
     final a = _mv.a, b = _mv.b;
     final s = _mix(a.s, b.s, t), h = _mix(a.h, b.h, t), f = _mix(a.f, b.f, t), w = _mix(a.w, b.w, t);
-    final hip = _at(h), drawn = _at(s), upN = (drawn - hip).normalized();
+    final hip = _at(h), drawn = _at(s);
+    if (id == 'plank') {
+      // Shorter arms bring the body closer to the mat.
+      final d = .2876 - z0.upperArm + (bare ? 0 : .028);
+      hip.y -= d * .7;
+      drawn.y -= d;
+    }
+    // The sculpted bodies have shorter arms, so they stand a little closer to the bench.
+    final closer = Vector3(id == 'pushup' && !bare ? .16 : 0, 0, 0);
+    hip.add(closer);
+    drawn.add(closer);
+    final upN = (drawn - hip).normalized();
     final front = Vector3(upN.y, -upN.x, 0);
-    final chest = hip + upN * trunkLen;
+    final chest = hip + upN * z0.trunk;
     body
       ..bone('pelvis', hip, upN, front)
       ..bone('chest', chest, upN, front);
@@ -281,10 +305,10 @@ class Trainer {
 
     final lying = a.head != null, headUp = id == 'plank' ? (upN - front * .1).normalized() : lying ? Vector3(-1, .06, 0).normalized() : (upN * .75 + Vector3(0, .25, 0)).normalized();
     final headFront = id == 'plank' ? front : lying ? Vector3(.06, 1, 0) : front + Vector3(.35, 0, 0), neckUp = (upN + headUp).normalized();
-    final neck = chest + upN * .0627 - front * .0157, neckFront = Vector3(neckUp.y, -neckUp.x, 0);
+    final neck = chest + upN * z0.neckUp + front * z0.neckFront, neckFront = Vector3(neckUp.y, -neckUp.x, 0);
     body
       ..bone('neck', neck, neckUp, neckFront)
-      ..bone('head', neck + neckUp * .094 + neckFront * .026, headUp, headFront);
+      ..bone('head', neck + neckUp * z0.headUp + neckFront * z0.headFront, headUp, headFront);
 
     final f2 = _mv.foot2 == null ? f : _mix(_mv.foot2!.$1, _mv.foot2!.$2, t);
     final w2 = _mv.hand2 == null ? w : _mix(_mv.hand2!.$1, _mv.hand2!.$2, t);
@@ -294,12 +318,16 @@ class Trainer {
     for (final (i, z) in const [1.0, -1.0].indexed) {
       final ft = i == 0 ? f : f2, hd = i == 0 ? w : w2, side = i == 0 ? '_r' : '_l';
       // legs
-      final hipJ = hip + Vector3(0, 0, z * hipHalf), foot = _at(ft, z * _mv.footZ);
+      final hipJ = hip + Vector3(0, 0, z * z0.hip);
+      // The poses are drawn for an ankle .062 above the sole.
+      final drawnFoot = _at(ft, z * _mv.footZ) + closer + (bare ? Vector3.zero() : Vector3(0, const {'bridge': .035, 'plank': .03}[id] ?? 0, 0)), foot = drawnFoot - _soleAt(drawnFoot, i == 1 && _mv.foot2 != null, t) * (z0.sole - .0621);
       final bend = _bend(h, ft, _mv.knee) + Vector3(0, 0, z * (_mv.footZ - .1) * 2.2);
-      final (knee, ankle) = _reach(hipJ, foot, thighLen, shinLen, bend);
+      final (knee, ankle) = _reach(hipJ, foot, z0.thigh, z0.shin, bend);
+      // Straight legs may sag either way, but the kneecap always looks where the belly looks.
+      final kneecap = id == 'plank' || id == 'pushup' ? front : bend;
       body
-        ..bone('thigh$side', knee, hipJ - knee, bend)
-        ..bone('shin$side', ankle, knee - ankle, bend);
+        ..bone('thigh$side', knee, hipJ - knee, kneecap)
+        ..bone('shin$side', ankle, knee - ankle, kneecap);
       Vector3 sole, toeDir;
       if (_mv.toe != null) {
         toeDir = _at(_mv.toe!, ankle.z) - ankle;
@@ -307,24 +335,28 @@ class Trainer {
       } else {
         (toeDir, sole) = _foot(ankle, i == 1 && _mv.foot2 != null, t);
       }
+      final toes = toeDir + Vector3(0, 0, z * (_mv.footZ > .14 ? .3 : .08));
+      body.bone('foot$side', ankle, -sole, toes);
       _shoes[i]
         ..position = ankle
-        ..rotation = axes(-sole, toeDir + Vector3(0, 0, z * (_mv.footZ > .14 ? .3 : .08)));
+        ..rotation = axes(-sole, toes);
       // arms, with the shoulder rising as the arm goes up
-      var shoJ = chest + Vector3(0, 0, z * shoulderHalf);
-      final hand = _at(hd, z * hz) + shift;
+      var shoJ = chest + Vector3(0, 0, z * z0.shoulder);
+      final hand = _at(hd, z * hz) + shift + Vector3(0, id == 'plank' && !bare ? .022 : 0, 0);
       final lift = smooth(((hand - shoJ).normalized().dot(upN) + .1) / 1.1);
       shoJ += upN * (.045 * lift) - Vector3(0, 0, z * .018 * lift);
+      // Hanging arms pull the shoulders of the sculpted body down and in.
+      if (!bare) shoJ -= (upN * .014 + Vector3(0, 0, z * .022)) * (1 - lift);
       Vector3 elbow, wrist, pole;
       if (_mv.elbowAt case final e?) {
         elbow = _at(e, z * .19) + shift;
-        elbow = shoJ + (elbow - shoJ).normalized() * upperArmLen;
-        wrist = elbow + (hand - elbow).normalized() * foreArmLen;
+        elbow = shoJ + (elbow - shoJ).normalized() * z0.upperArm;
+        wrist = elbow + (hand - elbow).normalized() * z0.foreArm;
         pole = -front;
       } else {
         final fl = _mv.flare * math.pi / 180, inPlane = _bend(s, hd, 1);
         pole = inPlane * math.cos(fl) + Vector3(0, -.25 * math.sin(fl), z * math.sin(fl));
-        (elbow, wrist) = _reach(shoJ, hand, upperArmLen, foreArmLen, pole);
+        (elbow, wrist) = _reach(shoJ, hand, z0.upperArm, z0.foreArm, pole);
       }
       final fore = (elbow - wrist).normalized(), inner = -pole;
       final palm0 = (inner - fore * inner.dot(fore)).normalized(), across = palm0.cross(fore) * -z;
@@ -340,7 +372,7 @@ class Trainer {
         grip = wrist;
       } else {
         body.hand(side, wrist, fore, turned(1), fist);
-        grip = wrist - fore * .085 + turned(1) * .03;
+        grip = wrist - fore * (z0.palm * .945) + turned(1) * .03;
       }
       if (i == 0) {
         n
@@ -360,13 +392,8 @@ class Trainer {
     _gear.visible = focus == null || stack == null;
     if (_ghost) return;
     final tension = id == 'stand' ? .5 : contraction(t);
-    if (focus != _alone) body.alone(_alone = focus);
-    for (final k in muscles.keys) {
-      body.tone(k, focus == null ? tones[k] ?? 0 : (k == focus ? 3 : 0), tension: tension);
-    }
+    body.tone(focus == null ? tones : {focus!: 3}, tension);
   }
-
-  String? _alone;
 
   bool get goesDownFirst => startsDown(id);
   bool get holds => holdsStill(id);
@@ -404,6 +431,12 @@ class Trainer {
   Vector3 _bend(P2 a, P2 b, double side) {
     final dx = b.$1 - a.$1, dy = b.$2 - a.$2, d = math.max(1e-3, math.sqrt(dx * dx + dy * dy));
     return Vector3(-dy / d * side, -dx / d * side, 0);
+  }
+
+  Vector3 _soleAt(Vector3 ankle, bool far, double t) {
+    if (_mv.toe == null) return _foot(ankle, far, t).$2;
+    final d = (_at(_mv.toe!, ankle.z) - ankle).normalized();
+    return Vector3(d.y, -d.x, 0);
   }
 
   (Vector3, Vector3) _foot(Vector3 ankle, bool far, double t) {
@@ -480,7 +513,6 @@ class Trainer {
     _load2
       ?..removeAll()
       ..add(dumbbell(m, kg));
-    [_load!, ?_load2].forEach(outline);
   }
 
   Node? _load2;

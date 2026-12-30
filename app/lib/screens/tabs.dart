@@ -458,7 +458,7 @@ class Learn extends StatelessWidget {
     gap(6),
     for (final s in sources) LinkText(s[0], () => Bridge.open(s[1])),
     gap(16),
-    Text('How hard an exercise works each muscle follows the usual role of that muscle. It is not a measurement. The 3D muscles: BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International. Modified by open-anatomy-3d (CC BY 4.0), then simplified and made to move for this app.', style: context.small),
+    Text('How hard an exercise works each muscle follows the usual role of that muscle. It is not a measurement. The 3D muscles and bones: BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International. Modified by open-anatomy-3d (CC BY 4.0), then changed and made to move for this app. The 3D bodies are shaped from the free MakeHuman base mesh (CC0).', style: context.small),
     gap(6),
     for (final s in anatomySources) LinkText(s[0], () => Bridge.open(s[1])),
   ]);

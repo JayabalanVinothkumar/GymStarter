@@ -43,14 +43,14 @@ class _ProfileFormState extends State<ProfileForm> {
     super.initState();
     final e = widget.edit, saved = app.store.device('draft');
     if (e != null) {
-      d = {...e.toJson(), 'weight': kg(e.weight)};
+      d = {...e.toJson(), 'weight': kg(e.weight), 'trainer': e.trainer ?? 'f'};
       _noted = e.goal == 'lose';
     } else {
       d = {'days': <int>[], 'mins': 45, 'start': c.addDays(app.today, 3), 'limits': <String>[], 'diet': 'all', 'cuisine': 'both', 'cleared': false};
       // Someone who left halfway finds their answers again.
       if (saved is Map && saved['d'] is Map && saved['id'] == null) {
         final o = saved['d'] as Map;
-        for (final k in ['name', 'age', 'height', 'weight', 'target', 'sex', 'goal', 'active', 'diet', 'cuisine']) {
+        for (final k in ['name', 'age', 'height', 'weight', 'target', 'sex', 'trainer', 'goal', 'active', 'diet', 'cuisine']) {
           if (o[k] is String && (o[k] as String).isNotEmpty) d[k] = o[k];
         }
         if (o['start'] is String && '${o['start']}'.compareTo(app.today) >= 0) d['start'] = o['start'];
@@ -72,6 +72,7 @@ class _ProfileFormState extends State<ProfileForm> {
   void _set(String k, Object? v) {
     setState(() {
       d[k] = v;
+      if (v == 'x') d['trainer'] ??= 'f';
       _err = null;
       if (k == 'goal') {
         _note = null;
@@ -136,7 +137,7 @@ class _ProfileFormState extends State<ProfileForm> {
       'name': name.length > 24 ? name.substring(0, 24) : name, 'age': _n('age')!.round(), 'sex': d['sex'], 'height': tidy(_n('height')!), 'weight': tidy(w),
       'target': d['goal'] == 'lose' && _n('target') != null ? tidy(_n('target')!) : null, 'goal': d['goal'], 'active': d['active'],
       'days': [...d['days'] as List]..sort(), 'mins': d['mins'], 'start': d['start'], 'limits': d['limits'], 'health': health,
-      'cleared': health && d['cleared'] == true, 'diet': d['diet'], 'cuisine': d['cuisine'], //
+      'cleared': health && d['cleared'] == true, 'diet': d['diet'], 'cuisine': d['cuisine'], if (d['sex'] == 'x') 'trainer': d['trainer'] ?? 'f', //
     }, newWeight: edit == null || kg(w) != kg(edit.weight));
     final nav = Navigator.of(context);
     if (edit != null) {
@@ -200,8 +201,9 @@ class _ProfileFormState extends State<ProfileForm> {
       _field('name', 'First name', type: TextInputType.name),
       Row(children: [Expanded(child: _field('age', 'Age', unit: 'years', type: TextInputType.number)), const SizedBox(width: 12), Expanded(child: _field('height', 'Height', unit: 'cm'))]),
       _field('weight', 'Weight now', unit: 'kg'),
-      _q('Sex', 'Used only to estimate first weights and food needs.'),
+      _q('Sex', 'Used to estimate first weights and food needs, and to pick your 3D trainer.'),
       _pick('sex', const [('f', 'Female', null), ('m', 'Male', null), ('x', 'Prefer not to say', null)]),
+      if (d['sex'] == 'x') ...[_q('3D trainer', 'Who should show you the exercises?'), _pick('trainer', const [('f', 'Woman', null), ('m', 'Man', null)])],
     ],
     1 => [
       Text('What do you want most?', style: context.h1),

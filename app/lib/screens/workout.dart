@@ -152,7 +152,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
       progress: done,
       onClose: _leave,
       controller: _scroll,
-      top: SizedBox(height: _stageHeight, child: ShowView(() => StageShow(warm ? 'walk' : 'bike'), key: ValueKey(k), label: warm ? 'Walking on a treadmill' : 'Riding a bike')),
+      top: SizedBox(height: _stageHeight, child: ShowView(() => StageShow(warm ? 'walk' : 'bike', who: trainerLook), key: ValueKey(k), label: warm ? 'Walking on a treadmill' : 'Riding a bike')),
       foot: [nav],
       children: [
         Semantics(header: true, child: Text(warm ? 'Warm up' : 'Cardio', style: context.h1)),
@@ -230,7 +230,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
           children: [
             Positioned.fill(
               child: ShowView(
-                () => _show = StageShow(id, step: step, weight: set?.w ?? it.load.w)
+                () => _show = StageShow(id, who: trainerLook, step: step, weight: set?.w ?? it.load.w)
                   ..phase = _phase
                   ..restLeft = (() => app.live?.rest == null ? 0 : math.max(0, (app.live!.rest! - _now) / 1000))
                   ..spot = resting ? Spot.rest : Spot.move,
