@@ -6,36 +6,94 @@
       "family": "scene",
       "id": "assets/body/anatomy",
       "file": "scene.anatomy.025ee96a.fsceneb",
-      "stamp": "242cbd230d005a94",
+      "stamp": "a8d847af1f932771",
       "source": "assets/body/anatomy.glb"
     },
     {
       "family": "scene",
       "id": "assets/body/man",
       "file": "scene.man.2de4a3ae.fsceneb",
-      "stamp": "afb30a9d0804973a",
+      "stamp": "7be7755caedc51a2",
       "source": "assets/body/man.glb"
     },
     {
       "family": "scene",
       "id": "assets/body/man_far",
       "file": "scene.man_far.70c553b6.fsceneb",
-      "stamp": "3488b915072b1158",
+      "stamp": "2d91735e589d30e8",
       "source": "assets/body/man_far.glb"
     },
     {
       "family": "scene",
       "id": "assets/body/woman",
       "file": "scene.woman.ce326587.fsceneb",
-      "stamp": "044e6fda579f9ce3",
+      "stamp": "f7e9f99fc983e455",
       "source": "assets/body/woman.glb"
     },
     {
       "family": "scene",
       "id": "assets/body/woman_far",
       "file": "scene.woman_far.6814f8cf.fsceneb",
-      "stamp": "ae8fa98df343a939",
+      "stamp": "97744e6d14c31b73",
       "source": "assets/body/woman_far.glb"
+    },
+    {
+      "family": "material",
+      "id": "materials",
+      "file": "opengl_es/material.materials.6ebf1b1a.index.json",
+      "stamp": "7e61e4308fbdf943",
+      "target": "openglEs"
+    },
+    {
+      "family": "material",
+      "id": "materials",
+      "file": "opengl_es_vulkan/material.materials.5ebb68e4.index.json",
+      "stamp": "6daa0980de9c09e0",
+      "target": "openglEs,vulkan"
+    },
+    {
+      "family": "material",
+      "id": "materials#shaderbundle",
+      "file": "opengl_es/material.materials.6ebf1b1a.shaderbundle",
+      "stamp": "7e61e4308fbdf943",
+      "target": "openglEs"
+    },
+    {
+      "family": "material",
+      "id": "materials#shaderbundle",
+      "file": "opengl_es_vulkan/material.materials.5ebb68e4.shaderbundle",
+      "stamp": "6daa0980de9c09e0",
+      "target": "openglEs,vulkan"
+    },
+    {
+      "family": "material",
+      "id": "materials#sidecar",
+      "file": "opengl_es/material.materials.6ebf1b1a.fmat.json",
+      "stamp": "7e61e4308fbdf943",
+      "target": "openglEs"
+    },
+    {
+      "family": "material",
+      "id": "materials#sidecar",
+      "file": "opengl_es_vulkan/material.materials.5ebb68e4.fmat.json",
+      "stamp": "6daa0980de9c09e0",
+      "target": "openglEs,vulkan"
+    },
+    {
+      "family": "shaderBundle",
+      "id": "variants",
+      "owner": "scene3d",
+      "file": "opengl_es/shaderbundle.variants.a2b04e23.shaderbundle",
+      "stamp": "3c9b9e11c68ecb2b",
+      "target": "openglEs"
+    },
+    {
+      "family": "shaderVariants",
+      "id": "variants",
+      "owner": "scene3d",
+      "file": "opengl_es/shadervariants.variants.c462327b.json",
+      "stamp": "3c9b9e11c68ecb2b",
+      "target": "openglEs"
     }
   ]
 }

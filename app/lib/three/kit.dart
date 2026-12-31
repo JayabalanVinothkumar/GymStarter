@@ -8,6 +8,9 @@ import 'dart:ui' show Color;
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart';
 
+import 'surface.dart';
+
+export 'surface.dart' show Grain;
 export 'package:flutter_scene/scene.dart' show Node, Mesh, Scene, SceneView, PerspectiveCamera, ColorToRgba, ColorToLinear;
 export 'package:vector_math/vector_math.dart' show Vector3, Quaternion, Matrix3;
 
@@ -20,32 +23,47 @@ double smooth(double x) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
 /// Moves [a] towards [b], reaching most of the way in 1/[speed] seconds whatever the frame rate.
 double damp(double a, double b, double speed, double dt) => b + (a - b) * math.exp(-speed * dt);
 
-PhysicallyBasedMaterial paint(Color c, {double metal = 0, double rough = .5}) => PhysicallyBasedMaterial()
-  ..setBaseColor(c.toRgba())
-  ..metallicFactor = metal
-  ..roughnessFactor = rough;
+/// A colour with a surface: [on] says what it is made of, [size] how large its grain is.
+PhysicallyBasedMaterial paint(Color c, {double metal = 0, double rough = .5, Grain? on, double size = 1, double deep = 1}) {
+  final m = PhysicallyBasedMaterial()
+    ..setBaseColor(c.toRgba())
+    ..metallicFactor = metal
+    ..roughnessFactor = rough;
+  final look = on == null ? null : Looks.grain[on];
+  if (look == null) return m;
+  TextureTransform fit() => TextureTransform(scale: Vector2.all(1 / size));
+  return m
+    ..normalTexture = look.$1
+    ..normalScale = deep
+    ..normalTextureTransform = fit()
+    ..metallicRoughnessTexture = look.$2
+    ..metallicRoughnessTextureTransform = fit();
+}
 
 /// A colour without light on it, as in a drawing.
 UnlitMaterial flat(Color c) => UnlitMaterial()..setBaseColor(c.toRgba());
 
 /// One set of materials per scene. Nodes share them, which keeps drawing cheap.
-/// The equipment looks cast from the same plaster as the people, so the working muscles are the only strong colour.
+/// The equipment is what a gym has: polished steel, black rubber, leather pads and coated frames.
 class Mats {
-  final steel = paint(const Color(0xFFD8D3CC), rough: .5);
-  final darkSteel = paint(const Color(0xFF9C968E), rough: .55);
-  final rubber = paint(const Color(0xFF7C7770), rough: .75);
-  final pad = paint(const Color(0xFFA9A299), rough: .8);
-  final frame = paint(const Color(0xFFECE6DE), rough: .75);
-  final accent = paint(accentColor, rough: .6);
-  final cover = paint(const Color(0xFFC4BDB4), rough: .8);
-  final chalk = paint(const Color(0xFFE4DED6), rough: .8);
+  final steel = paint(const Color(0xFFDFE1E3), metal: .7, rough: .42, on: Grain.steel);
+  final darkSteel = paint(const Color(0xFF8B8E92), metal: .6, rough: .55, on: Grain.steel);
+  final rubber = paint(const Color(0xFF2B2C2E), rough: .85, on: Grain.rubber);
+  final pad = paint(const Color(0xFF35363A), rough: .62, on: Grain.leather);
+  final frame = paint(const Color(0xFF6E747A), metal: .35, rough: .5, on: Grain.coat);
+  final accent = paint(accentColor, rough: .5, on: Grain.coat);
+  final cover = paint(const Color(0xFF55595E), rough: .6, on: Grain.coat);
+  final chalk = paint(const Color(0xFFD9DADA), rough: .6, on: Grain.coat);
 }
 
 // ---------- shapes ----------
 class _Tris {
-  final p = <double>[], n = <double>[];
+  final p = <double>[], n = <double>[], uv = <double>[];
   final i = <int>[];
-  int v(Vector3 a, Vector3 b) {
+
+  /// A point, its normal, and where it lies on the surface in metres.
+  int v(Vector3 a, Vector3 b, double s, double t) {
+    uv.addAll([s * 8, t * 8]);
     p.addAll([a.x, a.y, a.z]);
     n.addAll([b.x, b.y, b.z]);
     return p.length ~/ 3 - 1;
@@ -59,7 +77,7 @@ class _Tris {
     i.addAll(face.dot(at(n, a) + at(n, b) + at(n, c)) >= 0 ? [a, b, c] : [a, c, b]);
   }
 
-  MeshGeometry build() => MeshGeometry.fromArrays(positions: Float32List.fromList(p), normals: Float32List.fromList(n), indices: i);
+  MeshGeometry build() => MeshGeometry.fromArrays(positions: Float32List.fromList(p), normals: Float32List.fromList(n), texCoords: Float32List.fromList(uv), indices: i);
 }
 
 /// A box with rounded edges.
@@ -85,7 +103,7 @@ MeshGeometry roundBox(double w, double h, double d, [double r = .02]) {
                   q.z.clamp(-half[2] + r, half[2] - r),
                 );
                 final n = (q - inner)..normalize();
-                return t.v(inner + n * r, n);
+                return t.v(inner + n * r, n, u, v);
               }(),
           ],
       ];
@@ -102,8 +120,9 @@ MeshGeometry roundBox(double w, double h, double d, [double r = .02]) {
 }
 
 /// Spins a profile of (radius, height) points around the y axis. Each step of the profile stays crisp.
-MeshGeometry lathe(List<(double, double)> profile, {int segments = 40}) {
-  final t = _Tris();
+MeshGeometry lathe(List<(double, double)> profile, {int segments = 40, double? round}) {
+  final t = _Tris(), wide = round ?? profile.map((p) => p.$1).reduce(math.max); // the grain runs around the widest ring
+  var along = 0.0;
   for (var k = 0; k + 1 < profile.length; k++) {
     final (r0, y0) = profile[k];
     final (r1, y1) = profile[k + 1];
@@ -114,7 +133,7 @@ MeshGeometry lathe(List<(double, double)> profile, {int segments = 40}) {
     for (var s = 0; s <= segments; s++) {
       final a = s / segments * 2 * math.pi, c = math.cos(a), z = math.sin(a);
       final n = Vector3(nr * c, ny, nr * z);
-      final i0 = t.v(Vector3(r0 * c, y0, r0 * z), n), i1 = t.v(Vector3(r1 * c, y1, r1 * z), n);
+      final i0 = t.v(Vector3(r0 * c, y0, r0 * z), n, a * wide, along), i1 = t.v(Vector3(r1 * c, y1, r1 * z), n, a * wide, along + nl);
       if (pa != null) {
         t
           ..tri(pa, pb!, i1)
@@ -123,6 +142,7 @@ MeshGeometry lathe(List<(double, double)> profile, {int segments = 40}) {
       pa = i0;
       pb = i1;
     }
+    along += nl;
   }
   return t.build();
 }
@@ -166,7 +186,7 @@ MeshGeometry skin(List<Ring> rings, {double a0 = -math.pi, double a1 = math.pi, 
           final out = Vector3(math.cos(a), 0, math.sin(a));
           if (n.length2 < 1e-16) n = out;
           if (n.dot(out) < 0) n = -n;
-          return t.v(at(k, a), n..normalize());
+          return t.v(at(k, a), n..normalize(), a * rs[k].$3, rs[k].$1);
         }(),
     ]);
   }
@@ -187,7 +207,7 @@ final _rodGeo = Expando<MeshGeometry>();
 
 /// A round bar of length 1 along y. Place it with [between].
 Node rod(PhysicallyBasedMaterial m, double r) {
-  final g = _rodGeo[m] ??= lathe([(0, -.5), (1, -.5), (1, .5), (0, .5)], segments: 14);
+  final g = _rodGeo[m] ??= lathe([(0, -.5), (1, -.5), (1, .5), (0, .5)], segments: 20, round: .06);
   return Node(mesh: Mesh(g, m))..scale = Vector3(r, 1, r);
 }
 
@@ -255,7 +275,7 @@ Node dumbbell(Mats m, [double kg = 8]) {
 }
 
 /// Light with a soft contact shadow, on a see-through background.
-Scene studio({double shadowRange = 9}) {
+Scene studio({double shadowRange = 9, double turn = 1.2}) {
   final s = Scene();
   s.directionalLight = DirectionalLight(
     direction: Vector3(-.45, -1, -.5),
@@ -268,7 +288,12 @@ Scene studio({double shadowRange = 9}) {
     shadowFilter: DirectionalShadowFilter.bilinearPcf,
     shadowNormalBias: .08,
   );
-  s.environmentIntensity = .72; // less light from all around, so the shapes of the body stand out
+  s
+    ..environment = Looks.studio
+    ..environmentIntensity = .62 // less light from all around, so the shapes of the body stand out
+    ..environmentTransform = Matrix3.rotationY(turn)
+    ..toneMapping = ToneMappingMode.agx
+    ..exposure = 1.25;
   s.antiAliasingMode = AntiAliasingMode.msaa; // thin ink lines need smooth edges
   s.renderQuality
     ..minRenderScale = .8

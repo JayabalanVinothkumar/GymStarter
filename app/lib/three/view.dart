@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import 'kit.dart';
+import 'surface.dart';
 
 /// Where the camera looks and from where. [yaw] 0 looks along the lateral axis, positive goes to the front.
 class Shot {
@@ -93,6 +94,7 @@ class _ShowViewState extends State<ShowView> {
     try {
       if (!_engine) await Scene.initializeStaticResources();
       _engine = true;
+      if (!Looks.ready) await Looks.load();
       final show = widget.create();
       if (!show.loaded) await show.load();
       if (mounted) setState(() => _start(show));

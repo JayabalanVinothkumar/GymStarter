@@ -39,6 +39,7 @@ flutter:
   assets:
     - assets/moves/
     - assets/body/
+    - assets/surface/
     - flutter_scene_generated/
     - path: flutter_scene_generated/metal_ios/
       platforms:

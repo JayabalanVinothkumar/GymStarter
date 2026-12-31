@@ -20,6 +20,7 @@ class Dev extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final q = Uri.base.queryParameters, ids = (q['ex'] ?? 'row').split(',');
+    if (q['one'] != null) return _OneByOne(ids, (id) => _view(context, {...q, 'ex': id}));
     if (ids.length > 1) {
       return GridView.count(crossAxisCount: int.parse(q['cols'] ?? '3'), children: [for (final id in ids) _view(context, {...q, 'ex': id.split(':').first, if (id.contains(':')) 't': id.split(':').last})]);
     }
@@ -48,4 +49,22 @@ class Dev extends StatelessWidget {
       }, label: 'test'),
     );
   }
+}
+
+/// Shows one exercise after the other. A click brings the next, which is quicker than loading a page for each.
+class _OneByOne extends StatefulWidget {
+  const _OneByOne(this.ids, this.view);
+  final List<String> ids;
+  final Widget Function(String id) view;
+  @override
+  State<_OneByOne> createState() => _OneByOneState();
+}
+
+class _OneByOneState extends State<_OneByOne> {
+  int _i = 0;
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (_) => setState(() => _i = (_i + 1) % widget.ids.length),
+    child: KeyedSubtree(key: ValueKey(_i), child: widget.view(widget.ids[_i])),
+  );
 }

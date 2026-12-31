@@ -17,7 +17,7 @@ class BagShow extends Show {
   final _things = <_Thing>[];
   final _bag = Node();
   double _bump = 0;
-  late final _cloth = paint(const Color(0xFFC3C9CC), rough: .85)..doubleSided = true;
+  late final _cloth = paint(const Color(0xFFC3C9CC), rough: .85, on: Grain.cloth)..doubleSided = true;
 
   set have(Set<String> v) => _have = {...v};
 
@@ -54,7 +54,7 @@ class BagShow extends Show {
   }
 
   Node _thing(String id) {
-    final n = Node(), m = mats, cloth = paint(const Color(0xFFF1F3F4), rough: .9);
+    final n = Node(), m = mats, cloth = paint(const Color(0xFFF1F3F4), rough: .95, on: Grain.cloth, size: 1.5);
     switch (id) {
       case 'shoes':
         for (final z in [-.065, .065]) {

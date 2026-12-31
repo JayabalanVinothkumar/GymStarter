@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "generic": "81342431495acb73",
+  "materials": {
+    "first_rep/materials": "7e61e4308fbdf943"
+  },
+  "variants": [
+    {
+      "entry": "Flesh_d0_00020fc0",
+      "family": "first_rep/assets/materials/flesh[]",
+      "features": [
+        "irradianceField",
+        "rectAreaLights",
+        "environmentBlending",
+        "parallaxReflection",
+        "ambientOcclusion",
+        "pointShadows",
+        "punctualLights"
+      ],
+      "beside": "materials",
+      "beside_package": "first_rep"
+    },
+    {
+      "entry": "Flesh_d0_00020fd0",
+      "family": "first_rep/assets/materials/flesh[]",
+      "features": [
+        "radianceCube",
+        "irradianceField",
+        "rectAreaLights",
+        "environmentBlending",
+        "parallaxReflection",
+        "ambientOcclusion",
+        "pointShadows",
+        "punctualLights"
+      ],
+      "beside": "materials",
+      "beside_package": "first_rep"
+    },
+    {
+      "entry": "Person_d1_00020fc0",
+      "family": "first_rep/assets/materials/person[]",
+      "features": [
+        "irradianceField",
+        "rectAreaLights",
+        "environmentBlending",
+        "parallaxReflection",
+        "ambientOcclusion",
+        "pointShadows",
+        "punctualLights"
+      ],
+      "beside": "materials",
+      "beside_package": "first_rep"
+    },
+    {
+      "entry": "Person_d1_00020fd0",
+      "family": "first_rep/assets/materials/person[]",
+      "features": [
+        "radianceCube",
+        "irradianceField",
+        "rectAreaLights",
+        "environmentBlending",
+        "parallaxReflection",
+        "ambientOcclusion",
+        "pointShadows",
+        "punctualLights"
+      ],
+      "beside": "materials",
+      "beside_package": "first_rep"
+    }
+  ],
+  "attention": [
+    "The build cannot read the content of Node.fromGlbAsset, so every scene feature a file could hold counts as reachable. Load by a constant path to a file in the app to plan for what it holds."
+  ]
+}

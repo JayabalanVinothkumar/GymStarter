@@ -13,7 +13,8 @@ def glb(path,v,f,n,w,c,uv,fr,BL):
     o=np.argsort(-w,1)[:,:4];ww=np.take_along_axis(w,o,1);ww/=ww.sum(1,keepdims=True)
     w8=np.floor(ww*255).astype(int);w8[:,0]+=255-w8.sum(1);o=np.where(w8>0,o,0)
     at={'POSITION':add(v.astype('<f4'),'VEC3',5126,34962,True),'NORMAL':add(unit(n).astype('<f4'),'VEC3',5126,34962),'JOINTS_0':add(o.astype('u1'),'VEC4',5121,34962),'WEIGHTS_0':add(w8.astype('u1'),'VEC4',5121,34962,norm=True),
-        'COLOR_0':add(np.concatenate([np.round(np.clip(c,0,1)*255),np.full((len(c),1),255)],1).astype('u1'),'VEC4',5121,34962,norm=True)}
+        'COLOR_0':add( # the square root keeps dark cloth smooth; the shader squares it
+            np.round(np.clip(c**[1/2,1/2,1/2,1],0,1)*255).astype('u1'),'VEC4',5121,34962,norm=True)}
     if uv is not None: at['TEXCOORD_0']=add((uv*[1,-1]+[0,1]).astype('<f4'),'VEC2',5126,34962)
     ix=add(f.astype('<u2' if len(v)<65536 else '<u4').ravel(),'SCALAR',5123 if len(v)<65536 else 5125,34963)
     ib=add(np.stack([np.linalg.inv(fr[b]).T for b in BL]).astype('<f4').reshape(-1,16),'MAT4',5126)

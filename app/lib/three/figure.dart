@@ -10,10 +10,10 @@ import 'dart:ui' as ui show Color, ImageByteFormat, instantiateImageCodec;
 
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_scene/scene.dart';
-import 'package:vector_math/vector_math.dart' show Vector4;
 
 import '../muscles.dart';
 import 'kit.dart';
+import 'surface.dart';
 
 enum Who { man, woman }
 
@@ -21,8 +21,7 @@ enum Who { man, woman }
 const muscleTones = [ui.Color(0xFFDFE0E1), ui.Color(0xFFF2CDC6), ui.Color(0xFFEA9F95), ui.Color(0xFFDB5B55)];
 
 /// The colours of the muscle look: resting muscles in red, working ones in gold.
-const restTone = ui.Color(0xFFA8433C), goldTones = [restTone, ui.Color(0xFFBE6A3C), ui.Color(0xFFDD9A35), ui.Color(0xFFFFC52E)];
-const _clay = ui.Color(0xFFEFE6DD), _boneTone = ui.Color(0xFFEDE8DF);
+const restTone = ui.Color(0xFF9A302A), goldTones = [restTone, ui.Color(0xFFBE6A3C), ui.Color(0xFFDD9A35), ui.Color(0xFFFFC52E)];
 
 /// Lengths of a figure in metres, from joint to joint. [sole] is the height of the ankle above the ground.
 class Size {
@@ -127,7 +126,7 @@ class Body extends Figure {
       m = flat(ghost)..vertexColorWeight = 0;
       skin.shadowCastingMode = ShadowCastingMode.off;
     } else {
-      _skin = paint(_clay, rough: .82);
+      _skin = Looks.person();
       m = _skin!;
     }
     _tinted = !far && ghost == null;
@@ -143,7 +142,7 @@ class Body extends Figure {
   /// Reads the models once. Every figure is a copy that shares its shapes.
   static Future<void> load(Who who) => Future.wait([_near[who]!(), for (final f in _far.values) f(), _map()]);
 
-  PhysicallyBasedMaterial? _skin;
+  FmatMaterial? _skin;
   late final bool _tinted;
   String? _shown;
 
@@ -163,37 +162,23 @@ class Body extends Figure {
     return (px.buffer.asUint8List(px.offsetInBytes, px.lengthInBytes), size);
   }
 
-  static final _tints = <String, (Texture2D, Texture2D)>{};
+  static final _works = <String, Texture2D>{};
 
-  /// The skin colour and the glow for these levels, drawn once.
-  static (Texture2D, Texture2D) _tint(String key, Map<String, double> levels) => _tints[key] ??= () {
-    if (_tints.length > 5) _tints.remove(_tints.keys.first);
+  /// How hard the muscle under each point of the skin works, drawn once for these levels.
+  static Texture2D _work(String key, Map<String, double> levels) => _works[key] ??= () {
+    if (_works.length > 5) _works.remove(_works.keys.first);
     final (map, n) = _map.value!;
-    final to = Int32List(256 * 3), glow = Float32List(256);
-    for (var i = 0; i < 256; i++) {
-      final l = (i == 0 || i > _order.length ? 0.0 : levels[_order[i - 1]] ?? 0).clamp(0.0, 3.0), k = math.min(2, l.floor());
-      final c = l == 0 ? const ui.Color(0xFFFFFFFF) : ui.Color.lerp(k == 0 ? const ui.Color(0xFFFFFFFF) : muscleTones[k], muscleTones[k + 1], l - k)!;
-      to
-        ..[i * 3] = (c.r * 255).round()
-        ..[i * 3 + 1] = (c.g * 255).round()
-        ..[i * 3 + 2] = (c.b * 255).round();
-      glow[i] = l / 3;
-    }
-    final a = Uint8List(n * n * 4), e = Uint8List(n * n * 4);
+    final level = [for (var i = 0; i < 256; i++) i == 0 || i > _order.length ? 0.0 : (levels[_order[i - 1]] ?? 0).clamp(0.0, 3.0) / 3];
+    final a = Uint8List(n * n * 4);
     for (var p = 0; p < a.length; p += 4) {
-      final id = map[p] * 3, w = map[p + 1] / 255, g = glow[map[p]] * w;
+      final v = (level[map[p]] * map[p + 1]).round();
       a
-        ..[p] = (255 + (to[id] - 255) * w).round()
-        ..[p + 1] = (255 + (to[id + 1] - 255) * w).round()
-        ..[p + 2] = (255 + (to[id + 2] - 255) * w).round()
-        ..[p + 3] = 255;
-      e
-        ..[p] = (214 * g).round()
-        ..[p + 1] = (52 * g).round()
-        ..[p + 2] = (44 * g).round()
+        ..[p] = v
+        ..[p + 1] = v
+        ..[p + 2] = v
         ..[p + 3] = 255;
     }
-    return (Texture2D.fromPixels(a, n, n), Texture2D.fromPixels(e, n, n));
+    return Texture2D.fromPixels(a, n, n, content: TextureContent.data);
   }();
 
   @override
@@ -203,13 +188,11 @@ class Body extends Figure {
     final key = [for (final o in _order) (levels[o] ?? 0).toStringAsFixed(2)].join(' ');
     if (key != _shown) {
       _shown = key;
-      final (skin, glow) = _tint(key, levels);
-      m
-        ..baseColorTexture = skin
-        ..emissiveTexture = glow;
+      m.parameters
+        ..setTextureSource('work', _work(key, levels))
+        ..setFloat('tinted', 1);
     }
-    final g = .05 + .2 * tension; // a muscle that contracts lights up
-    m.emissiveFactor = Vector4(g, g, g, 1);
+    m.parameters.setFloat('glow', .05 + .2 * tension); // a muscle that contracts lights up
   }
 }
 
@@ -226,7 +209,8 @@ class Anatomy extends Figure {
     for (final e in _bones.entries) {
       final n = e.value;
       if (n.mesh == null || !e.key.startsWith('m_')) continue;
-      final part = e.key.substring(2), m = _paint[part] = paint(const {'skel', 'head', 'hand'}.contains(part) ? _boneTone : muscleTones[0], rough: .8)..doubleSided = true;
+      final part = e.key.substring(2);
+      final Material m = part == 'eyes' ? Looks.eye() : (_paint[part] = Looks.flesh(bone: part == 'skel'));
       n.mesh = Mesh.primitives(primitives: [for (final p in n.mesh!.primitives) MeshPrimitive(p.geometry, m)]);
     }
   }
@@ -235,7 +219,13 @@ class Anatomy extends Figure {
   static bool get ready => _model.value != null;
   static Future<void> load() => _model();
 
-  final _paint = <String, PhysicallyBasedMaterial>{};
+  final _paint = <String, FmatMaterial>{};
+  static const _bony = {'skel', 'head', 'hand'};
+
+  /// Colours a part of the body. [lit] makes it glow a little, so it stands out from the muscles at rest.
+  void _tone(String part, ui.Color c, double lit) => _paint[part]!.parameters
+    ..setVec4('tone', c.toLinearRgba())
+    ..setFloat('glow', lit);
 
   /// Shows every muscle in red, with the working ones in gold, instead of the working ones alone on the bones.
   bool whole = false;
@@ -245,13 +235,12 @@ class Anatomy extends Figure {
       for (final e in levels.entries)
         for (final p in muscles[e.key]!.parts) p: e.value,
     };
-    for (final MapEntry(key: part, value: m) in _paint.entries) {
+    for (final part in _paint.keys) {
       final n = _bones['m_$part']!;
       n.visible = true;
-      if (const {'skel', 'head', 'hand'}.contains(part)) continue;
       final l = (of[part] ?? 0).clamp(0.0, 3.0), k = math.min(2, l.floor());
       final c = ui.Color.lerp(goldTones[k], goldTones[k + 1], l - k)!;
-      m.setBaseColor(ui.Color.lerp(restTone, c, l == 0 ? 0 : .7 + .3 * tension)!.toRgba());
+      _tone(part, ui.Color.lerp(restTone, c, l == 0 ? 0 : .7 + .3 * tension)!, l == 0 ? 0 : .12 * tension);
       if (n.morphTargetCount > 0) n.setMorphWeight(0, l == 0 ? 0 : tension);
     }
   }
@@ -264,11 +253,12 @@ class Anatomy extends Figure {
       for (final e in levels.entries)
         if (e.value > 0) ...muscles[e.key]!.parts,
     };
-    for (final MapEntry(key: part, value: m) in _paint.entries) {
-      final n = _bones['m_$part']!, bony = const {'skel', 'head', 'hand'}.contains(part);
+    for (final part in _paint.keys) {
+      final n = _bones['m_$part']!, bony = _bony.contains(part);
       n.visible = bony || on.contains(part);
+      if (bony) _tone(part, restTone, 0);
       if (bony || !n.visible) continue;
-      m.setBaseColor(ui.Color.lerp(muscleTones[2], muscleTones[3], .4 + .6 * tension)!.toRgba());
+      _tone(part, ui.Color.lerp(restTone, goldTones[3], .4 * tension)!, .08 * tension);
       if (n.morphTargetCount > 0) n.setMorphWeight(0, tension);
     }
   }

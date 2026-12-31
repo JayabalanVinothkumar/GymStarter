@@ -1,0 +1,95 @@
+{
+  "Flesh": {
+    "name": "Flesh",
+    "framework_varying_schema": 2,
+    "domain": "surface",
+    "shading_model": "lit",
+    "blending": "opaque",
+    "culling": "none",
+    "uniform_block": "MaterialParams",
+    "attributes": [],
+    "parameters": [
+      {
+        "name": "tone",
+        "type": "vec4",
+        "default": [
+          0.42,
+          0.05,
+          0.04,
+          1.0
+        ]
+      },
+      {
+        "name": "glow",
+        "type": "float",
+        "default": 0.0
+      },
+      {
+        "name": "bone",
+        "type": "float",
+        "default": 0.0
+      }
+    ],
+    "samplers": [
+      {
+        "name": "fibres",
+        "type": "sampler2D",
+        "hint": {
+          "kind": "default_white"
+        }
+      }
+    ]
+  },
+  "Person": {
+    "name": "Person",
+    "framework_varying_schema": 2,
+    "domain": "surface",
+    "shading_model": "lit",
+    "blending": "opaque",
+    "culling": "none",
+    "uniform_block": "MaterialParams",
+    "attributes": [],
+    "parameters": [
+      {
+        "name": "glow",
+        "type": "float",
+        "default": 0.0
+      },
+      {
+        "name": "tinted",
+        "type": "float",
+        "default": 0.0
+      }
+    ],
+    "samplers": [
+      {
+        "name": "work",
+        "type": "sampler2D",
+        "hint": {
+          "kind": "default_black"
+        }
+      },
+      {
+        "name": "weave",
+        "type": "sampler2D",
+        "hint": {
+          "kind": "default_white"
+        }
+      },
+      {
+        "name": "pores",
+        "type": "sampler2D",
+        "hint": {
+          "kind": "default_white"
+        }
+      },
+      {
+        "name": "strands",
+        "type": "sampler2D",
+        "hint": {
+          "kind": "default_white"
+        }
+      }
+    ]
+  }
+}

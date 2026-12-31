@@ -1,0 +1,18 @@
+{
+  "schema": 2,
+  "package": "first_rep",
+  "bundleName": "materials",
+  "shaderBundleFileName": "material.materials.6ebf1b1a.shaderbundle",
+  "sidecarFileName": "material.materials.6ebf1b1a.fmat.json",
+  "defines": [],
+  "materials": {
+    "Flesh": {
+      "entryName": "Flesh",
+      "source": "assets/materials/flesh.fmat"
+    },
+    "Person": {
+      "entryName": "Person",
+      "source": "assets/materials/person.fmat"
+    }
+  }
+}

@@ -4,10 +4,12 @@ library;
 import 'dart:math' as math;
 import 'dart:ui' show Color;
 
-import 'package:flutter_scene/scene.dart' show MeshGeometry, PhysicallyBasedMaterial, PlaneGeometry, UnlitMaterial;
+import 'package:flutter_scene/scene.dart' show MeshGeometry, PhysicallyBasedMaterial, PlaneGeometry, TextureTransform, UnlitMaterial;
+import 'package:vector_math/vector_math.dart' show Vector2;
 
 import 'figure.dart';
 import 'kit.dart';
+import 'surface.dart';
 import 'trainer.dart';
 import 'view.dart';
 
@@ -30,8 +32,11 @@ class GymShow extends Show {
 
   @override
   void build() {
-    final m = mats, wall = paint(const Color(0xFFDDE2E4), rough: .9), floor = paint(const Color(0xFF595F64), rough: .85);
-    final lane = paint(const Color(0xFFB9C0C4), rough: .8);
+    final m = mats, wall = paint(const Color(0xFFDDE2E4), rough: .9, on: Grain.rubber, size: 3), floor = paint(const Color(0xFFFFFFFF), rough: .85, on: Grain.rubber, size: 3);
+    floor
+      ..baseColorTexture = Looks.floor
+      ..baseColorTextureTransform = TextureTransform(scale: Vector2.all(.4));
+    final lane = paint(const Color(0xFF8D9296), rough: .8, on: Grain.rubber);
     void put(MeshPart p, double x, double y, double z) => scene.add(part(p.$1, p.$2, v3(x, y, z)));
     put((roundBox(16, .1, 10, .02), floor), 0, -.05, 0);
     put((roundBox(16, .012, 1.5, .004), lane), 0, .004, 1.1); // the aisle

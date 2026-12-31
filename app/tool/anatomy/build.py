@@ -115,13 +115,13 @@ for g,l in P.items():
         Q.setdefault(g,[]).append((k,fan,m.vertices.mean(0),axis))
 b=Q.pop('belly')[0];tc=b[0].triangles_center;r=(tc[:,0]<.066)&(tc[:,2]>0)
 Q['abs']=[(b[0].submesh([np.where(r)[0]],append=True,repair=False),None,b[2],b[3])];Q['obliques']=[(b[0].submesh([np.where(~r)[0]],append=True,repair=False),(.0,.95),b[2],b[3])]
-CAP=dict(forearm=3800,erector=2400,neck=1900,calves=3400,quads=4200,upperback=1800,traps=1800,serratus=1500,hipflexor=700,bone=2800,hams=2600,shins=2600,abductor=1900,adductor=1900,biceps=2300,triceps=1700,glutes=2200)
+CAP=dict(forearm=7400,erector=3600,neck=4200,calves=6000,quads=8200,upperback=3200,traps=3400,serratus=2600,hipflexor=900,bone=2800,hams=5200,shins=4600,abductor=3400,adductor=3200,biceps=4600,triceps=3600,glutes=4400,chest=4400)
 for g,l in Q.items():
     n=sum(len(k[0].faces) for k in l)
     if n>CAP.get(g,1e9):
         Q[g]=[(k.simplify_quadric_decimation(face_count=max(24,int(len(k.faces)*CAP[g]/n))),a,b_,c_) for k,a,b_,c_ in l]
 print({g:sum(len(k[0].faces) for k in l) for g,l in Q.items()})
-Q={g:[(k.simplify_quadric_decimation(face_count=max(24,int(len(k.faces)*.72))) if len(k.faces)>200 else k,a,b_,c_) for k,a,b_,c_ in l] for g,l in Q.items()}
+Q={g:[(k.simplify_quadric_decimation(face_count=max(24,int(len(k.faces)*(.72 if 'parts' in sys.argv else 1)))) if len(k.faces)>200 else k,a,b_,c_) for k,a,b_,c_ in l] for g,l in Q.items()}
 
 # ---------- skin parts: head, hands and what lies underneath ----------
 def cut(m,o,n): return trimesh.intersections.slice_mesh_plane(m,n,o,cap=False)
@@ -148,6 +148,27 @@ def tuck(k,o,n,c_,far,by): # pulls the cut edge in, under the muscles
 tuck(head,[0,1.487,0],[0,1,.10],lambda v:np.stack([0*v[:,0],v[:,1],0*v[:,0]-.02],-1),.03,.013)
 tuck(hand,J['wrist']+arm*-.012,arm,lambda v:J['wrist']+((v-J['wrist'])@arm)[:,None]*arm,.03,.006)
 t=under.triangles_center;core=under.submesh([np.where(~((np.abs(t[:,0])>.2)&(t[:,1]<.90))&(t[:,1]>.09)&~((np.abs(t[:,0])<.06)&(t[:,1]>.70)&(t[:,1]<.87)&(t[:,2]>-.05)))[0]],append=True,repair=False)
+
+def tendon(g,k,mean,axis):
+    """How much of each point is tendon, 0 to 1: where a muscle runs thin, and the broad sheets of the trunk."""
+    p=np.array(k.vertices);x,y,z=p.T;ax=np.abs(x)
+    if g in('erector',): return sm(1.16,1.02,y)*.85
+    if g=='lats': return np.maximum(sm(.105,.055,ax)*sm(1.24,1.10,y),sm(1.02,.965,y)*.8)
+    if g=='abs':
+        b=np.zeros(len(p))
+        for h in(1.215,1.150,1.083): b=np.maximum(b,sm(.0085,.003,np.abs(y-h-.006*np.cos(x*60)))*.85)
+        return np.maximum(np.maximum(b,sm(.0095,.004,ax)),np.maximum(sm(.058,.066,ax)*.9,sm(.93,.90,y)))
+    if g=='obliques': return np.maximum(sm(.094,.074,ax)*(z>0),sm(.955,.93,y))
+    if g=='traps': return np.maximum(sm(.022,.010,ax)*.8,np.maximum(sm(.05,.0,np.hypot(ax,(y-1.425)*.7))*.9,0))
+    if g=='chest': return np.maximum(sm(.020,.012,ax)*.8,sm(.158,.172,x))
+    if g=='serratus' or g=='upperback': return np.zeros(len(p))
+    l=(p-mean)@axis[0];o=np.argsort(l);q=p-mean;n=26;e=np.linspace(l.min(),l.max()+1e-9,n+1);r=np.zeros(n)
+    for i in range(n):
+        s_=(l>=e[max(i-1,0)])&(l<=e[min(i+2,n)]);h=q[s_]
+        if len(h)>3: h=h-h.mean(0);h=h-np.outer(h@axis[0],axis[0]);w_=np.linalg.eigvalsh(h.T@h/len(h));r[i]=np.sqrt(max(w_[2]*max(w_[1],1e-9),1e-12))**.5
+    r/=max(np.percentile(r,90),1e-9);c_=(e[1:]+e[:-1])/2;t=np.interp(l,c_,sm(.62,.34,r))
+    u=(l-l.min())/max(np.ptp(l),1e-6);end=np.maximum(sm(.10,.0,u),sm(.90,1.0,u))
+    return np.clip(np.maximum(t,end*.9),0,1)
 print('head',len(head.faces),'hand',len(hand.faces),'under',len(under.faces))
 
 # ---------- bones and weights (person's left side; the right side is a mirror) ----------
@@ -187,6 +208,7 @@ def weights(g,p):
     if g.startswith('delt'): return armw(p,sm(-.10,.30,e+(x-.166)*2.2))
     if g in('biceps','triceps','forearm'): return armw(p,sm(-.12,.16,e+(x-.166)*2))
     if g=='neck': k=sm(1.50,1.57,y);c_=(1-sm(1.40,1.45,y));return mix(n,chest=c_,neck=(1-c_)*(1-k),head=(1-c_)*k)
+    if g=='eyes': return mix(n,head=np.ones(n))
     if g=='head': k=sm(1.49,1.54,y);return mix(n,neck=1-k,head=k)
     if g=='glutes': return leg(p,1-sm(.80,.97,y))
     if g=='abductor': return leg(p,1-sm(.84,.97,y))
@@ -232,9 +254,20 @@ parts=[]  # group,verts,faces,uv,weights
 for g,l in Q.items():
     for k,fan,mean,axis in l:
         if LOW and len(k.faces)>60: k=k.simplify_quadric_decimation(face_count=max(40,int(len(k.faces)*.2)))
-        k.merge_vertices();parts.append([g,k,uvs(k,fan,mean,axis,g)])
+        k.merge_vertices();parts.append([g,k,uvs(k,fan,mean,axis,g),tendon(g,k,mean,axis)])
 if LOW: head,hand,core=[k.simplify_quadric_decimation(face_count=n) for k,n in((head,900),(hand,500),(core,1200))]
-for g,k in(('head',head),('hand',hand),('core',core)): parts.append([g,k,np.zeros((len(k.vertices),2))])
+if LOW: LK=[('head',head,0,0,1),('hand',hand,0,0,1)]
+else:
+    import face # the plain head and hands become ones without skin
+    eyes=[raw(n) for n in('eye_l','eye_r')];mid=np.mean([(k.vertices[k.vertices[:,2]>.045]).mean(0) for k in eyes],0);print('eyes',mid,(eyes[0].vertices[eyes[0].vertices[:,2]>.045]).mean(0))
+    LK=[('head',*face.head(np.array([0,mid[1],.0545]))),('hand',*face.hand(hand,J['wrist'],arm,HS,PALM))]
+if not LOW:
+    ball=[face.eyeball(np.array([x*.0303,mid[1],.0535]),.01265,np.array([x*.02,-.02,1]),np.array([0,1.,0])) for x in(1,-1)]
+    ek=trimesh.util.concatenate([b[0] for b in ball]);LK.append(('eyes',ek,np.concatenate([b[1] for b in ball])/25,0,1))
+core_t=lambda p:sm(.034,.022,np.abs(p[:,0]))*(p[:,2]>0)*sm(.90,.94,p[:,1])*sm(1.44,1.41,p[:,1])
+SHADE={}
+for g,k,u,t,s_ in LK: n=len(k.vertices);parts.append([g,k,np.zeros((n,2))+u,np.zeros(n)+t]);SHADE[g]=np.zeros(n)+s_
+parts.append(['core',core,np.stack([core.vertices[:,0],core.vertices[:,1]],1),core_t(np.array(core.vertices))])
 # The skeleton, shown when one muscle is looked at alone. Only the left half of the middle bones, the mirror adds the rest.
 if not LOW:
     half=lambda m:m.submesh([np.where(m.triangles_center[:,0]>-.0005)[0]],append=True,repair=False)
@@ -243,9 +276,9 @@ if not LOW:
         return m.simplify_quadric_decimation(face_count=n) if len(m.faces)>n else m
     SK=[('torso',bones(['ribs_l'],3600)),('torso',bones(['sternum'],300,True)),('torso',bones(['spine_lumbar','spine_thoracic'],2600,True)),('neck',bones(['spine_cervical'],500,True)),('pelvis',bones(['pelvis'],1700,True)),
         ('clav',bones(['scapula_l','clavicle_l'],1300)),('uarm',bones(['humerus_l'],700)),('farm',bones(['forearm_l'],900)),('thigh',bones(['femur_l','patella_l'],1000)),('shin',bones(['lower_leg_l'],900))]
-    for b,k in SK: parts.append(['skel_'+b,k,np.zeros((len(k.vertices),2))])
-world=trimesh.util.concatenate([k for g,k,_ in parts if g[:4]!='skel']+[flip(k) for g,k,_ in parts if g not in('head','core') and g[:4]!='skel'])
-bony=trimesh.util.concatenate([k for g,k,_ in parts if g[:4]=='skel']) if not LOW else world
+    for b,k in SK: parts.append(['skel_'+b,k,np.zeros((len(k.vertices),2)),np.zeros(len(k.vertices))])
+world=trimesh.util.concatenate([k for g,k,*_ in parts if g[:4]!='skel']+[flip(k) for g,k,*_ in parts if g not in('head','core','eyes') and g[:4]!='skel'])
+bony=trimesh.util.concatenate([k for g,k,*_ in parts if g[:4]=='skel']) if not LOW else world
 D=sphere(160)
 def ao(v,n,world=world):
     o=v+n*.0012;acc=np.zeros(len(v));tot=np.zeros(len(v))
@@ -258,25 +291,25 @@ def ao(v,n,world=world):
     return acc/np.maximum(tot,1e-6)
 if 'parts' in sys.argv: # for tool/bodies: every muscle and bone with its weights, before it is put together
     import pickle
-    R_=[dict(g=g,m=np.array(k.vertices),faces=np.array(k.faces),uv=uv,w=weights(g,np.array(k.vertices))) for g,k,uv in parts if g not in('head','hand','core')]
+    R_=[dict(g=g,m=np.array(k.vertices),faces=np.array(k.faces),uv=uv,w=weights(g,np.array(k.vertices))) for g,k,uv,_ in parts if g not in('head','hand','core')]
     pickle.dump(dict(parts=R_,BL=BL),open('anat.pkl','wb'));sys.exit()
 out={};S=1.045
 MIR=[bi[b[:-2]+'_r'] if b.endswith('_l') else bi[b[:-2]+'_l'] if b.endswith('_r') else i for i,b in enumerate(BL)]
 FLAT=('traps','lats','abs','obliques','serratus','upperback','erector')
 def swell(g,v,n): # how a muscle thickens when it contracts: most in the middle, not at all at its ends
-    if g in('head','hand','core','bone') or g[:4]=='skel': return np.zeros_like(v)
+    if g in('head','hand','core','bone','eyes') or g[:4]=='skel': return np.zeros_like(v)
     a=np.linalg.svd(v-v.mean(0),full_matrices=False)[2][0];l=v@a;L=np.ptp(l);u=(l-l.min())/max(L,1e-6)
     return n*(np.sin(np.pi*np.clip(u,0,1))**1.6*min(.006 if g in FLAT else .013,L*.055))[:,None]
 def toapp(v): return np.stack([v[:,2],v[:,1],-v[:,0]],-1)
-for g,k,uv in parts:
-    v=np.array(k.vertices);n=np.array(k.vertex_normals);n=np.nan_to_num(n);w=weights(g,v);col=ao(v,n,bony if g[:4]=='skel' else world);sw=swell(g,v,n);g='skel' if g[:4]=='skel' else g
+for g,k,uv,td in parts:
+    v=np.array(k.vertices);n=np.array(k.vertex_normals);n=np.nan_to_num(n);w=weights(g,v);col=ao(v,n,bony if g[:4]=='skel' else world);sw=swell(g,v,n);col=col*SHADE.get(g,1);g='skel' if g[:4]=='skel' else g
     if g=='core':
         r=v[:,0]<0;w[r]=w[r][:,MIR]
     f=np.array(k.faces)
     def add(v,n,w,f,sw):
-        o=out.setdefault(g,dict(v=[],n=[],w=[],s=[],f=[],uv=[],c=[],k=0));o['v'].append(toapp(v)*S);o['n'].append(toapp(n));o['w'].append(w);o['s'].append(toapp(sw)*S);o['f'].append(f+o['k']);o['uv'].append(uv);o['c'].append(col);o['k']+=len(v)
+        o=out.setdefault(g,dict(v=[],n=[],w=[],s=[],f=[],uv=[],c=[],k=0));o['v'].append(toapp(v)*S);o['n'].append(toapp(n));o['w'].append(w);o['s'].append(toapp(sw)*S);o['f'].append(f+o['k']);o['uv'].append(uv);o['c'].append(np.stack([col,td],1));o['k']+=len(v)
     add(v,n,w,f,sw)
-    if g not in('head','core'): add(v*[-1,1,1],n*[-1,1,1],w[:,MIR],f[:,::-1],sw*[-1,1,1])
+    if g not in('head','core','eyes'): add(v*[-1,1,1],n*[-1,1,1],w[:,MIR],f[:,::-1],sw*[-1,1,1])
 
 # ---------- write the file ----------
 A=lambda *k:toapp(np.array([J[x] if isinstance(x,str) else x for x in k]))*S
@@ -309,7 +342,7 @@ for g,o in out.items():
     v,n,w,uv,cc,f,sw=[np.concatenate(o[x]) for x in('v','n','w','uv','c','f','s')]
     ix=np.argsort(-w,1)[:,:4];ww=np.take_along_axis(w,ix,1);ww/=ww.sum(1,keepdims=True)
     wb=np.floor(ww*255+.5).astype(int);wb[:,0]+=255-wb.sum(1);ix=np.where(wb==0,0,ix)
-    col=np.full((len(v),4),255,np.uint8);col[:,:3]=np.round(255*(.22+.78*np.clip(cc,0,1)**1.25))[:,None]
+    col=np.full((len(v),4),255,np.uint8);col[:,0]=np.round(255*np.clip(cc[:,0],0,1));col[:,1]=np.round(255*np.clip(cc[:,1],0,1));col[:,2]=0
     nn=n/np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-9)
     at={'POSITION':addv(v.astype(np.float32),'VEC3',5126,34962,True),'NORMAL':addv(nn.astype(np.float32),'VEC3',5126,34962),'TEXCOORD_0':addv((uv*25).astype(np.float32),'VEC2',5126,34962),'COLOR_0':addv(col,'VEC4',5121,34962,norm=True),'JOINTS_0':addv(ix.astype(np.uint8),'VEC4',5121,34962),'WEIGHTS_0':addv(wb.astype(np.uint8),'VEC4',5121,34962,norm=True)}
     big=len(v)>65535

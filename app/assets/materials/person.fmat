@@ -1,0 +1,73 @@
+// The dressed man and woman. The vertex colour holds the square root of the colour, with soft shadow in it.
+// Its alpha says what the spot is made of: 1 skin, .8 cloth, .6 shoe, .4 hair, .2 eye.
+material {
+  name: "Person",
+  shading_model: lit,
+  culling: none,
+  parameters: [
+    { type: float, name: glow, default: 0 },
+    { type: float, name: tinted, default: 0 },
+    { type: sampler2d, name: work, hint: default_black },
+    { type: sampler2d, name: weave, hint: default_white },
+    { type: sampler2d, name: pores, hint: default_white },
+    { type: sampler2d, name: strands, hint: default_white },
+  ],
+}
+
+fragment {
+  float g_soft, g_fuzz;
+
+  void Surface(inout MaterialInputs material) {
+    vec4 vc = GetVertexColor();
+    vec3 n = GetWorldNormal();
+    vec2 uv = GetUV0();
+    float skin = step(0.9, vc.a), cloth = step(0.7, vc.a) - skin, shoe = step(0.5, vc.a) - skin - cloth;
+    float hair = step(0.3, vc.a) - skin - cloth - shoe, eye = 1.0 - step(0.3, vc.a);
+    vec3 color = vc.rgb * vc.rgb;
+
+    vec3 w = texture(weave, uv * 26.0).xyz, p = texture(pores, uv * 34.0).xyz, h = texture(strands, uv).xyz;
+    vec2 slope = (w.xy - 0.5) * 0.9 * cloth + (p.xy - 0.5) * 0.28 * skin + (h.xy - 0.5) * 1.6 * hair;
+    highp vec3 dx = dFdx(v_position), dy = dFdy(v_position);
+    highp vec2 ux = dFdx(uv), uy = dFdy(uv);
+    highp vec3 px = cross(dy, n), py = cross(n, dx);
+    highp vec3 t = px * ux.x + py * uy.x, b = px * ux.y + py * uy.y;
+    highp float s = max(dot(t, t), dot(b, b));
+    if (s > 1e-20) n = normalize(n + (t * slope.x + b * slope.y) * inversesqrt(s));
+
+    color *= mix(1.0, 0.72 + 0.28 * w.z, cloth) * mix(1.0, 0.55 + 0.9 * h.z, hair);
+    // Skin is never one even colour.
+    float patchy = texture(pores, uv * 2.3).z + texture(pores, uv * 5.1 + 0.3).z;
+    color *= mix(vec3(1.0), vec3(1.0, 0.94, 0.92) + (patchy - 1.8) * vec3(0.10, 0.18, 0.20), skin);
+
+    // Working muscles show through skin and cloth.
+    float on = texture(work, uv).r * material_params.tinted * (skin + cloth);
+    vec3 red = vec3(0.60, 0.055, 0.04);
+    color = mix(color, red, on * mix(0.85, 0.75, cloth));
+
+    material.normal = n;
+    material.base_color = vec4(color, 1.0);
+    material.roughness = 0.50 * skin + 0.88 * cloth + 0.55 * shoe + 0.50 * hair + 0.08 * eye;
+    material.metallic = 0.0;
+    material.occlusion = 1.0;
+    material.emissive = red * on * material_params.glow;
+    g_soft = skin;
+    g_fuzz = cloth;
+  }
+
+  // Light goes a little way into skin and comes out warm. Cloth has a soft, pale edge.
+  LightTerms Light(MaterialInputs material, LightContext light) {
+    vec3 n = light.normal, v = light.view, l = light.light_vector;
+    float nl = dot(n, l), nv = max(abs(dot(n, v)), 0.05), lit = max(nl, 0.0);
+    vec3 h = normalize(l + v);
+    float nh = max(dot(n, h), 0.0), vh = max(dot(v, h), 0.0);
+    vec3 soft = clamp((vec3(nl) + vec3(0.30, 0.12, 0.08)) / vec3(1.30, 1.12, 1.08), 0.0, 1.0);
+    LightTerms terms;
+    terms.diffuse = light.radiance * material.base_color.rgb * mix(vec3(lit), soft, 0.75 * g_soft) * 0.31831;
+    float fres = 0.04 + 0.96 * pow(1.0 - vh, 5.0);
+    float a = material.roughness * material.roughness, a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0;
+    float spec = min(a2 / (3.14159 * d * d), 40.0) * fres / (4.0 * mix(nv, 1.0, a) * mix(max(lit, 0.05), 1.0, a));
+    float fuzz = g_fuzz * 0.05 * pow(1.0 - nv, 3.0);
+    terms.specular = light.radiance * (spec + fuzz) * lit;
+    return terms;
+  }
+}

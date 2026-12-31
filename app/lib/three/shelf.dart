@@ -40,7 +40,7 @@ class ShelfShow extends Show {
       final wide = .085 + (i * 37 % 5) * .012, high = .5 + (i * 53 % 7) * .025, deep = .36 + (i * 29 % 4) * .012;
       final cover = covers[(i * 3 + i ~/ 5) % covers.length], n = Node();
       n
-        ..add(part(roundBox(wide, high, deep, .008), paint(cover, rough: .6), v3(0, high / 2, 0)))
+        ..add(part(roundBox(wide, high, deep, .008), paint(cover, rough: .7, on: Grain.cloth, size: .5, deep: .5), v3(0, high / 2, 0)))
         ..add(part(roundBox(wide - .018, high - .024, .02, .003), paint(const Color(0xFFF6F2E8), rough: .95), v3(0, high / 2, -deep / 2 - .002)));
       // Two bands and a label on the spine.
       final band = paint(i.isEven ? const Color(0xFFFFFFFF) : const Color(0xFF26292C), rough: .7);
@@ -56,7 +56,7 @@ class ShelfShow extends Show {
       _row.add(n);
     }
     // The shelf itself moves along with the books, longer than the view.
-    final wood = paint(dark ? const Color(0xFF2B3034) : const Color(0xFFE6EAEC), rough: .9);
+    final wood = paint(dark ? const Color(0xFF2B3034) : const Color(0xFFE6EAEC), rough: .9, on: Grain.coat);
     _row
       ..add(part(roundBox(x + 4, .05, .5, .012), wood, v3(x / 2, -.026, -.02)))
       ..add(part(roundBox(x + 4, .9, .03, .008), wood, v3(x / 2, .42, -.29)));
